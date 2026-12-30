@@ -1,0 +1,213 @@
+namespace aktivra
+priv fn bench_ids() -> Vec<u64> {[3,20,4,1,21,3,20,4]}
+priv fn bench_store(mut bytes:Vec<u8>,z:Tensor32) {
+    for v in z.data {bytes.push_u32_le(v.to_bits())}
+}
+priv fn bench_last(mut bytes:Vec<u8>,z:Tensor32) {
+    let row=z.rows-1
+    for j in 0..z.cols {bytes.push_u32_le(z.data[row*z.cols+j].to_bits())}
+}
+priv fn bench_full(w:Vec<Tensor32>,c:V3Config,prompt:[u64],suffix:[u64]) -> Vec<u8> {
+    let bytes:Vec<u8>=[]
+    let ids:Vec<u64>=[]
+    for id in prompt {ids.push(id)}
+    bench_store(mut bytes,v3_forward32(ids.view_of(),w,c))
+    for id in suffix {
+        ids.push(id)
+        bench_last(mut bytes,v3_forward32(ids.view_of(),w,c))
+    }
+    bytes
+}
+priv fn bench_packed(w:Vec<QuantMatrix>,c:V3Config,prompt:[u64],suffix:[u64]) -> Vec<u8> {
+    let bytes:Vec<u8>=[]
+    let ids:Vec<u64>=[]
+    for id in prompt {ids.push(id)}
+    bench_store(mut bytes,quant_forward(ids.view_of(),w,c))
+    for id in suffix {ids.push(id);bench_last(mut bytes,quant_forward(ids.view_of(),w,c))}
+    bytes
+}
+priv fn bench_kv(w:Vec<Tensor32>,c:V3Config,prompt:[u64],suffix:[u64]) -> Vec<u8> {
+    let bytes:Vec<u8>=[]
+    let .Some(s)=KvSession.new(c,w,24) else {assert false;return []}
+    let .Some(z)=s.prefill(prompt) else {assert false;return []}
+    bench_store(mut bytes,z)
+    for id in suffix {
+        let .Some(x)=s.decode(id) else {assert false;return []}
+        bench_store(mut bytes,x)
+    }
+    bytes
+}
+priv fn same_logits(a:[u8],b:[u8],tol:f32) -> bool {
+    if a.len()!=b.len() || a.len()%4!=0 {return false}
+    for i in 0..a.len()/4 {
+        let x=std.f32.from_bits(std.bytes.load_u32_le(a,4*i))
+        let y=std.f32.from_bits(std.bytes.load_u32_le(b,4*i))
+        if !x.is_finite() || !y.is_finite() || (x-y).abs()>tol {return false}
+    }
+    true
+}
+test "benchmark harness fixed work same-model full and KV all 442 logits" {
+    let tok=byte_tokenizer(synthetic_train())
+    let c=v3_config(tok.vocab())
+    let w=cast_weights32(text_weights(c.base))
+    let p=tok.encode("blue fox",false)
+    let suffix=bench_ids()
+    let a=bench_full(w,c,p.view_of(),suffix.view_of())
+    let b=bench_kv(w,c,p.view_of(),suffix.view_of())
+    assert a.len()==1768 && same_logits(a.view_of(),b.view_of(),0.00001)
+    let .Some(q)=quant_model(w,4,8) else {assert false;return}
+    let packed=bench_packed(q,c,p.view_of(),suffix.view_of())
+    assert packed.len()==1768
+}
+priv fn save_packed(name:str,q:Vec<QuantMatrix>) needs {std.sys.Fs} fails {std.sys.IoError} {
+    for i in 0..q.len() {
+        let data=quant_bytes(q[i])
+        std.sys.Fs.write_atomic("$name-$i.bin",data.view_of())?
+        let loaded=std.sys.Fs.read_regular_bounded("$name-$i.bin",250000)?
+        let .Some(m)=quant_restore(loaded.view_of()) else {assert false;return}
+        assert quant_bytes(m)==data
+    }
+}
+priv fn load_packed(name:str) -> Vec<QuantMatrix> needs {std.sys.Fs} fails {std.sys.IoError} {
+    let q:Vec<QuantMatrix>=[]
+    for i in 0..8u64 {
+        let bytes=std.sys.Fs.read_regular_bounded("$name-$i.bin",250000)?
+        let .Some(m)=quant_restore(bytes.view_of()) else {assert false;return []}
+        q.push(move m)
+    }
+    q
+}
+priv fn emit_row(mode:str,trial:u64,cold:bool,setup:u64,prefill:u64,decode:u64,train:u64,repeats:u64,checksum:u64) needs {std.sys.Stdio} fails {std.sys.IoError} {
+    std.sys.Stdio.write_out("RESULT,$mode,$trial,$cold,$setup,$prefill,$decode,$train,$repeats,$checksum\n")?
+}
+priv fn legacy_benchmark() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock} fails {std.sys.IoError} {
+    let args=std.os.args()
+    assert args.len()==2
+    let mode=args[0]
+    let cold=args[1]=="cold"
+    assert cold || args[1]=="warm"
+    let trials=if cold {1u64} else {6u64}
+    let docs=synthetic_train()
+    let tok=byte_tokenizer(docs)
+    let c=v4_config(tok.vocab(),true)
+    let train=text_examples(tok,docs)
+    let corpus=v3_corpus_id(train)
+    let p=tok.encode("blue fox",false)
+    let suffix=bench_ids()
+    std.sys.Stdio.write_out("META,mode,trial,cold,setup_ns,prefill_ns,decode_ns,train_ns,repeats,output_crc32c\n")?
+    if mode=="prepare" {
+        let a=V4State.new(c,train); save_v4_model("init32.blmd",tok,c,a)?; a.advance(c,train,8)
+        save_v4_model("train32.blmd",tok,c,a)?
+        let .Some(ar)=load_v4_model("train32.blmd",c,corpus)? else {assert false;return}
+        assert v4_checkpoint(tok,c,a)==v4_checkpoint(ar.tokenizer,ar.config,ar.state)
+        let b=V3State.new(c.model,train); save_v3_model("init64.blmd",tok,c.model,b)?; b.advance(c.model,train,8)
+        save_v3_model("train64.blmd",tok,c.model,b)?
+        let .Some(br)=load_v3_model("train64.blmd",c.model,corpus)? else {assert false;return}
+        assert v3_checkpoint(tok,c.model,b)==v3_checkpoint(br.tokenizer,br.config,br.state)
+        let .Some(q8)=quant_model(a.weights,8,0) else {assert false;return}
+        let .Some(q4)=quant_model(a.weights,4,0) else {assert false;return}
+        let .Some(qg)=quant_model(a.weights,4,8) else {assert false;return}
+        save_packed("q8row",q8)?
+        save_packed("q4row",q4)?
+        save_packed("q4g8",qg)?
+        let f=bench_full(a.weights,c.model,p.view_of(),suffix.view_of())
+        let k=bench_kv(a.weights,c.model,p.view_of(),suffix.view_of())
+        assert same_logits(f.view_of(),k.view_of(),0.00001)
+        std.sys.Fs.write_atomic("full-logits.bin",f.view_of())?
+        std.sys.Fs.write_atomic("kv-logits.bin",k.view_of())?
+        let e=bench_packed(q8,c.model,p.view_of(),suffix.view_of());std.sys.Fs.write_atomic("q8row-logits.bin",e.view_of())?
+        let g=bench_packed(q4,c.model,p.view_of(),suffix.view_of());std.sys.Fs.write_atomic("q4row-logits.bin",g.view_of())?
+        let h=bench_packed(qg,c.model,p.view_of(),suffix.view_of());std.sys.Fs.write_atomic("q4g8-logits.bin",h.view_of())?
+        save_ids("full-ids.bin",v3_generate32(tok,c.model,a.weights,"blue fox",8))?
+        let .Some(session)=KvSession.new(c.model,a.weights,24) else {assert false;return}
+        let .Some(kvids)=kv_generate(mut session,p.view_of(),8) else {assert false;return}
+        save_ids("kv-ids.bin",kvids)?
+        save_ids("q8row-ids.bin",quant_generate(tok,c.model,q8,"blue fox",8))?
+        save_ids("q4row-ids.bin",quant_generate(tok,c.model,q4,"blue fox",8))?
+        save_ids("q4g8-ids.bin",quant_generate(tok,c.model,qg,"blue fox",8))?
+        save_ids("train64-ids.bin",v3_generate(tok,c.model,b.model.weights,"blue fox",8))?
+        std.sys.Stdio.write_out("PREPARED,fp32_checkpoint,16055,fp64_checkpoint,31975,logit_bytes,1768\n")?
+        return
+    }
+    if mode=="train32" || mode=="train64" {
+        for trial in 0..trials {
+            let start=std.sys.Clock.now()
+            if mode=="train32" {
+                let a=V4State.new(c,train)
+                let t=std.sys.Clock.now()
+                a.advance(c,train,8)
+                let end=std.sys.Clock.now()
+                let b=v4_checkpoint(tok,c,a)
+                if cold || trial>0 {emit_row(mode,trial,cold,t-start,0,0,end-t,1,std.hash.crc32c(b.view_of()).to_u64())?}
+            } else {
+                let a=V3State.new(c.model,train)
+                let t=std.sys.Clock.now()
+                a.advance(c.model,train,8)
+                let end=std.sys.Clock.now()
+                let b=v3_checkpoint(tok,c.model,a)
+                if cold || trial>0 {emit_row(mode,trial,cold,t-start,0,0,end-t,1,std.hash.crc32c(b.view_of()).to_u64())?}
+            }
+        }
+        return
+    }
+    let repeats=32u64
+    assert mode=="full" || mode=="kv" || mode=="q8row" || mode=="q4row" || mode=="q4g8"
+    let load_begin=std.sys.Clock.now()
+    let raw:Vec<Tensor32>=[]
+    let packed:Vec<QuantMatrix>=[]
+    if mode=="full" || mode=="kv" {
+        let .Some(loaded)=load_v4_model("train32.blmd",c,corpus)? else {assert false;return}
+        raw=move loaded.state.weights
+    } else {packed=load_packed(mode)?}
+    let load_ns=std.sys.Clock.now()-load_begin
+    std.sys.Stdio.write_out("LOAD,$mode,$load_ns\n")?
+    for trial in 0..trials {
+        let setup=0u64;let prefill=0u64;let decode=0u64;let checksum=0u64
+        for repeat in 0..repeats {
+            let bytes:Vec<u8>=[]
+            if mode=="kv" {
+                let t=std.sys.Clock.now()
+                let .Some(s)=KvSession.new(c.model,raw,24) else {assert false;return}
+                let a=std.sys.Clock.now()
+                let .Some(z)=s.prefill(p.view_of()) else {assert false;return}
+                let b=std.sys.Clock.now()
+                bench_store(mut bytes,z)
+                setup+=a-t;prefill+=b-a
+                for id in suffix {
+                    let x=std.sys.Clock.now()
+                    let .Some(q)=s.decode(id) else {assert false;return}
+                    let y=std.sys.Clock.now()
+                    decode+=y-x
+                    bench_store(mut bytes,q)
+                }
+            } else {
+                let t=std.sys.Clock.now()
+                let ids=p.clone()
+                let a=std.sys.Clock.now()
+                let z=if mode=="full" {v3_forward32(ids.view_of(),raw,c.model)} else {quant_forward(ids.view_of(),packed,c.model)}
+                let b=std.sys.Clock.now()
+                bench_store(mut bytes,z)
+                setup+=a-t;prefill+=b-a
+                for id in suffix {
+                    ids.push(id)
+                    let x=std.sys.Clock.now()
+                    let q=if mode=="full" {v3_forward32(ids.view_of(),raw,c.model)} else {quant_forward(ids.view_of(),packed,c.model)}
+                    let y=std.sys.Clock.now()
+                    decode+=y-x
+                    bench_last(mut bytes,q)
+                }
+            }
+            assert bytes.len()==1768
+            checksum+=std.hash.crc32c(bytes.view_of()).to_u64()
+        }
+        if cold || trial>0 {emit_row(mode,trial,cold,setup,prefill,decode,0,repeats,checksum)?}
+    }
+}
+
+
+priv fn save_ids(path:str,ids:Vec<u64>) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let data:Vec<u8>=[]
+    for id in ids {data.push_u64_le(id)}
+    std.sys.Fs.write_atomic(path,data.view_of())?
+}
+

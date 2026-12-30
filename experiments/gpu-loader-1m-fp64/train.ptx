@@ -1,0 +1,470 @@
+.version 7.0
+.target sm_70
+.address_size 64
+.visible .global .align 8 .u64 args[6];
+// Every entry operates on resident device pointers supplied in args.
+// Args[0..2] = input(s)/output, [3..5] shape.
+.visible .entry embed() {
+ .reg .pred %p;
+ .reg .b32 %i,%t,%b,%r,%j,%m,%w,%total,%id,%wi,%r1,%j1;
+ .reg .b64 %a,%bb,%c,%m64,%w64,%oo,%oi,%ow,%pa,%pb,%pc,%id64;
+ .reg .f64 %rf,%jf,%pos,%val;
+ mov.u32 %t,%tid.x; mov.u32 %b,%ctaid.x; mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24]; ld.global.u64 %w64,[args+32];
+ cvt.u32.u64 %m,%m64; cvt.u32.u64 %w,%w64;
+ mul.lo.u32 %total,%m,%w; setp.ge.u32 %p,%i,%total; @%p bra ED;
+ div.u32 %r,%i,%w; rem.u32 %j,%i,%w;
+ ld.global.u64 %a,[args]; ld.global.u64 %bb,[args+8]; ld.global.u64 %c,[args+16];
+ mul.wide.u32 %oi,%r,8; add.u64 %pa,%a,%oi; ld.global.u64 %id64,[%pa]; cvt.u32.u64 %id,%id64;
+ mul.lo.u32 %wi,%id,%w; add.u32 %wi,%wi,%j;
+ mul.wide.u32 %ow,%wi,8; add.u64 %pb,%bb,%ow; ld.global.f64 %val,[%pb];
+ add.u32 %r1,%r,1; add.u32 %j1,%j,1;
+ cvt.rn.f64.u32 %rf,%r1; cvt.rn.f64.u32 %jf,%j1;
+ mul.rn.f64 %pos,%rf,0d3F60624DD2F1A9FC; mul.rn.f64 %pos,%pos,%jf; add.rn.f64 %val,%val,%pos;
+ mul.wide.u32 %oo,%i,8; add.u64 %pc,%c,%oo; st.global.f64 [%pc],%val;
+ED: ret;
+}
+.visible .entry rms() {
+ .reg .pred %p,%q;
+ .reg .b32 %i,%t,%b,%m,%w,%j,%base,%idx;
+ .reg .b64 %a,%c,%m64,%w64,%off,%pa,%pc;
+ .reg .f64 %val,%prod,%sum,%wf,%den;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];
+ cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;
+ setp.ge.u32 %p,%i,%m;@%p bra RD;
+ ld.global.u64 %a,[args];ld.global.u64 %c,[args+16];
+ mul.lo.u32 %base,%i,%w;mov.u32 %j,0;mov.f64 %sum,0d0000000000000000;
+RL:
+ add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;
+ ld.global.f64 %val,[%pa];mul.rn.f64 %prod,%val,%val;add.rn.f64 %sum,%sum,%prod;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%w;@%q bra RL;
+ cvt.rn.f64.u32 %wf,%w;div.rn.f64 %den,%sum,%wf;
+ add.rn.f64 %den,%den,0d3EE4F8B588E368F1;sqrt.rn.f64 %den,%den;mov.u32 %j,0;
+RO:
+ add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;add.u64 %pc,%c,%off;
+ ld.global.f64 %val,[%pa];div.rn.f64 %val,%val,%den;st.global.f64 [%pc],%val;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%w;@%q bra RO;
+RD:ret;
+}
+.visible .entry mm() {
+  .reg .pred %p,%q;
+  .reg .b32 %i,%t,%b,%r,%col,%k,%m,%n,%inner,%total,%ia,%ib;
+  .reg .b64 %a,%bb,%c,%m64,%k64,%n64,%oa,%ob,%oc,%pa,%pb,%pc;
+  .reg .f64 %x,%y,%z,%prod;
+  mov.u32 %t,%tid.x;
+  mov.u32 %b,%ctaid.x;
+  mad.lo.u32 %i,%b,64,%t;
+  ld.global.u64 %m64,[args+24];
+  ld.global.u64 %k64,[args+32];
+  ld.global.u64 %n64,[args+40];
+  cvt.u32.u64 %m,%m64;
+  cvt.u32.u64 %inner,%k64;
+  cvt.u32.u64 %n,%n64;
+  mul.lo.u32 %total,%m,%n;
+  setp.ge.u32 %p,%i,%total;
+  @%p bra MD;
+  div.u32 %r,%i,%n;
+  rem.u32 %col,%i,%n;
+  ld.global.u64 %a,[args];
+  ld.global.u64 %bb,[args+8];
+  ld.global.u64 %c,[args+16];
+  mov.f64 %z,0d0000000000000000;
+  mov.u32 %k,0;
+ML:
+  mul.lo.u32 %ia,%r,%inner;
+  add.u32 %ia,%ia,%k;
+  mul.lo.u32 %ib,%k,%n;
+  add.u32 %ib,%ib,%col;
+  mul.wide.u32 %oa,%ia,8;
+  mul.wide.u32 %ob,%ib,8;
+  add.u64 %pa,%a,%oa;
+  add.u64 %pb,%bb,%ob;
+  ld.global.f64 %x,[%pa];
+  ld.global.f64 %y,[%pb];
+  mul.rn.f64 %prod,%x,%y;
+  add.rn.f64 %z,%z,%prod;
+  add.u32 %k,%k,1;
+  setp.lt.u32 %q,%k,%inner;
+  @%q bra ML;
+  mul.wide.u32 %oc,%i,8;
+  add.u64 %pc,%c,%oc;
+  st.global.f64 [%pc],%z;
+MD:
+  ret;
+}
+
+// score(head,row,col) = sum_j Q[row,head*dim+j]*K[col,head*dim+j] / sqrt(dim)
+.visible .entry score() {
+ .reg .pred %p,%q;
+ .reg .b32 %i,%t,%b,%m,%w,%hcount,%dim,%rsq,%total,%head,%rest,%row,%col,%j,%base,%qa,%kb;
+ .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;
+ .reg .f64 %x,%y,%z,%prod,%df,%factor;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];ld.global.u64 %h64,[args+40];
+ cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;
+ mul.lo.u32 %rsq,%m,%m;mul.lo.u32 %total,%rsq,%hcount;setp.ge.u32 %p,%i,%total;@%p bra SD;
+ div.u32 %head,%i,%rsq;rem.u32 %rest,%i,%rsq;div.u32 %row,%rest,%m;rem.u32 %col,%rest,%m;
+ div.u32 %dim,%w,%hcount;mul.lo.u32 %base,%head,%dim;
+ ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];
+ mov.f64 %z,0d0000000000000000;mov.u32 %j,0;
+SL:
+ mul.lo.u32 %qa,%row,%w;add.u32 %qa,%qa,%base;add.u32 %qa,%qa,%j;
+ mul.lo.u32 %kb,%col,%w;add.u32 %kb,%kb,%base;add.u32 %kb,%kb,%j;
+ mul.wide.u32 %oa,%qa,8;mul.wide.u32 %ob,%kb,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;
+ ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%dim;@%q bra SL;
+ cvt.rn.f64.u32 %df,%dim;sqrt.rn.f64 %df,%df;div.rn.f64 %factor,0d3FF0000000000000,%df;
+ mul.rn.f64 %z,%z,%factor;
+ mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;st.global.f64 [%pc],%z;
+SD:ret;
+}
+// Causal masked stable softmax per head,row. exp(x) = ex2(x*log2(e)).
+.visible .entry softmax() {
+ .reg .f64 %er,%enf,%es,%et,%ed,%el;
+ .reg .s32 %en,%ebits;
+ .reg .b64 %eb;
+ .reg .u32 %ej;
+ .reg .pred %ep;
+ .reg .pred %p,%q,%mask;
+ .reg .b32 %i,%t,%b,%m,%hcount,%total,%row,%base,%j,%idx;
+ .reg .b64 %a,%c,%m64,%h64,%off,%pa,%pc;
+ .reg .f64 %peak,%val,%sum,%e;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %h64,[args+32];cvt.u32.u64 %m,%m64;cvt.u32.u64 %hcount,%h64;
+ mul.lo.u32 %total,%m,%hcount;setp.ge.u32 %p,%i,%total;@%p bra XD;
+ rem.u32 %row,%i,%m;mul.lo.u32 %base,%i,%m;
+ ld.global.u64 %a,[args];ld.global.u64 %c,[args+16];mul.wide.u32 %off,%base,8;add.u64 %pa,%a,%off;ld.global.f64 %peak,[%pa];
+ mov.u32 %j,0;
+XP:
+ add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;ld.global.f64 %val,[%pa];
+ max.f64 %peak,%peak,%val;add.u32 %j,%j,1;setp.le.u32 %q,%j,%row;@%q bra XP;
+ mov.u32 %j,0;mov.f64 %sum,0d0000000000000000;
+XE:
+ add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;add.u64 %pc,%c,%off;
+ ld.global.f64 %val,[%pa];sub.rn.f64 %val,%val,%peak;setp.lt.f64 %ep,%val,0dC085E00000000000;@%ep bra SX_ZERO;
+ mul.rn.f64 %er,%val,0d3FF71547652B82FE;cvt.rmi.s32.f64 %en,%er;cvt.rn.f64.s32 %enf,%en;
+ mul.rn.f64 %er,%enf,0d3FE62E42FEFA39EF;sub.rn.f64 %er,%val,%er;
+ mov.f64 %es,0d3FF0000000000000;mov.f64 %et,0d3FF0000000000000;mov.u32 %ej,1;
+ SX_EXP: cvt.rn.f64.u32 %ed,%ej;mul.rn.f64 %et,%et,%er;div.rn.f64 %et,%et,%ed;add.rn.f64 %es,%es,%et;add.u32 %ej,%ej,1;setp.le.u32 %ep,%ej,20;@%ep bra SX_EXP;
+ add.s32 %ebits,%en,1023;cvt.u64.s32 %eb,%ebits;shl.b64 %eb,%eb,52;mov.b64 %el,%eb;mul.rn.f64 %e,%es,%el;bra SX_END;
+ SX_ZERO: mov.f64 %e,0d0000000000000000;
+ SX_END: 
+ st.global.f64 [%pc],%e;add.rn.f64 %sum,%sum,%e;add.u32 %j,%j,1;setp.le.u32 %q,%j,%row;@%q bra XE;
+ mov.u32 %j,0;
+XN:
+ add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pc,%c,%off;
+ setp.gt.u32 %mask,%j,%row;@%mask bra XZ;
+ ld.global.f64 %val,[%pc];div.rn.f64 %val,%val,%sum;bra XW;
+XZ:mov.f64 %val,0d0000000000000000;
+XW:st.global.f64 [%pc],%val;add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra XN;
+XD:ret;
+}
+// context(row,col) = sum_j probability(head,row,j)*V[j,col]
+.visible .entry context() {
+ .reg .pred %p,%q;
+ .reg .b32 %i,%t,%b,%m,%w,%hcount,%total,%dim,%row,%col,%head,%j,%base,%ia,%ib;
+ .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;
+ .reg .f64 %x,%y,%z,%prod;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];ld.global.u64 %h64,[args+40];
+ cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;
+ mul.lo.u32 %total,%m,%w;setp.ge.u32 %p,%i,%total;@%p bra CD;
+ div.u32 %row,%i,%w;rem.u32 %col,%i,%w;div.u32 %dim,%w,%hcount;div.u32 %head,%col,%dim;
+ mul.lo.u32 %base,%head,%m;add.u32 %base,%base,%row;mul.lo.u32 %base,%base,%m;
+ ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];mov.u32 %j,0;mov.f64 %z,0d0000000000000000;
+CL:
+ add.u32 %ia,%base,%j;mul.lo.u32 %ib,%j,%w;add.u32 %ib,%ib,%col;
+ mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;
+ ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra CL;
+ mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;st.global.f64 [%pc],%z;
+CD:ret;
+}
+.visible .entry residual() {
+ .reg .pred %p;
+ .reg .b32 %i,%t,%b,%total;
+ .reg .b64 %a,%bb,%c,%n64,%off,%pa,%pb,%pc;
+ .reg .f64 %x,%y;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %n64,[args+24];cvt.u32.u64 %total,%n64;setp.ge.u32 %p,%i,%total;@%p bra AD;
+ ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];mul.wide.u32 %off,%i,8;
+ add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;add.u64 %pc,%c,%off;ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];
+ add.rn.f64 %x,%x,%y;st.global.f64 [%pc],%x;
+AD:ret;
+}
+.visible .entry relu() {
+ .reg .pred %p;
+ .reg .b32 %i,%t,%b,%total;
+ .reg .b64 %a,%c,%n64,%off,%pa,%pc;
+ .reg .f64 %x;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %n64,[args+24];cvt.u32.u64 %total,%n64;setp.ge.u32 %p,%i,%total;@%p bra LD;
+ ld.global.u64 %a,[args];ld.global.u64 %c,[args+16];mul.wide.u32 %off,%i,8;
+ add.u64 %pa,%a,%off;add.u64 %pc,%c,%off;ld.global.f64 %x,[%pa];max.f64 %x,%x,0d0000000000000000;st.global.f64 [%pc],%x;
+LD:ret;
+}
+.visible .entry score_grad() {
+ .reg .pred %p,%q;
+ .reg .b32 %i,%t,%b,%m,%w,%hcount,%dim,%rsq,%total,%head,%rest,%row,%col,%j,%base,%qa,%kb;
+ .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;
+ .reg .f64 %x,%y,%z,%prod,%df,%factor;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];ld.global.u64 %h64,[args+40];
+ cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;
+ mul.lo.u32 %rsq,%m,%m;mul.lo.u32 %total,%rsq,%hcount;setp.ge.u32 %p,%i,%total;@%p bra SD;
+ div.u32 %head,%i,%rsq;rem.u32 %rest,%i,%rsq;div.u32 %row,%rest,%m;rem.u32 %col,%rest,%m;
+ div.u32 %dim,%w,%hcount;mul.lo.u32 %base,%head,%dim;
+ ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];
+ mov.f64 %z,0d0000000000000000;mov.u32 %j,0;
+SL:
+ mul.lo.u32 %qa,%row,%w;add.u32 %qa,%qa,%base;add.u32 %qa,%qa,%j;
+ mul.lo.u32 %kb,%col,%w;add.u32 %kb,%kb,%base;add.u32 %kb,%kb,%j;
+ mul.wide.u32 %oa,%qa,8;mul.wide.u32 %ob,%kb,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;
+ ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%dim;@%q bra SL;
+ 
+ 
+ mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;st.global.f64 [%pc],%z;
+SD:ret;
+}
+.visible .entry context_transpose() {
+ .reg .pred %p,%q;
+ .reg .b32 %i,%t,%b,%m,%w,%hcount,%total,%dim,%row,%col,%head,%j,%base,%ia,%ib;
+ .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;
+ .reg .f64 %x,%y,%z,%prod;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];ld.global.u64 %h64,[args+40];
+ cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;
+ mul.lo.u32 %total,%m,%w;setp.ge.u32 %p,%i,%total;@%p bra CD;
+ div.u32 %row,%i,%w;rem.u32 %col,%i,%w;div.u32 %dim,%w,%hcount;div.u32 %head,%col,%dim;
+ mul.lo.u32 %base,%head,%m;mul.lo.u32 %base,%base,%m;add.u32 %base,%base,%row;
+ ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];mov.u32 %j,0;mov.f64 %z,0d0000000000000000;
+CL:
+ mul.lo.u32 %ia,%j,%m;add.u32 %ia,%ia,%base;mul.lo.u32 %ib,%j,%w;add.u32 %ib,%ib,%col;
+ mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;
+ ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra CL;
+ mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;st.global.f64 [%pc],%z;
+CD:ret;
+}
+
+// gA = gC times B transpose, one thread per A element.
+.visible .entry grad_input() {
+ .reg .pred %p,%q;
+ .reg .b32 %i,%t,%b,%m,%k,%n,%total,%row,%col,%j,%ia,%ib;
+ .reg .b64 %a,%bb,%c,%m64,%k64,%n64,%oa,%ob,%oc,%pa,%pb,%pc;
+ .reg .f64 %x,%y,%z,%prod;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %k64,[args+32];ld.global.u64 %n64,[args+40];
+ cvt.u32.u64 %m,%m64;cvt.u32.u64 %k,%k64;cvt.u32.u64 %n,%n64;
+ mul.lo.u32 %total,%m,%k;setp.ge.u32 %p,%i,%total;@%p bra GD;
+ div.u32 %row,%i,%k;rem.u32 %col,%i,%k;
+ ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];
+ mov.f64 %z,0d0000000000000000;mov.u32 %j,0;
+ GL:
+ mul.lo.u32 %ia,%row,%n;add.u32 %ia,%ia,%j;mul.lo.u32 %ib,%col,%n;add.u32 %ib,%ib,%j;
+ mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;
+ ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%n;@%q bra GL;
+ mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;st.global.f64 [%pc],%z;
+ GD:ret;
+}
+// gW += A transpose times gC, one thread per weight: deterministic batch accumulation.
+.visible .entry grad_weight() {
+ .reg .pred %p,%q;
+ .reg .b32 %i,%t,%b,%m,%k,%n,%total,%row,%col,%j,%ia,%ib;
+ .reg .b64 %a,%bb,%c,%m64,%k64,%n64,%oa,%ob,%oc,%pa,%pb,%pc;
+ .reg .f64 %x,%y,%z,%prod,%old;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %k64,[args+32];ld.global.u64 %n64,[args+40];
+ cvt.u32.u64 %m,%m64;cvt.u32.u64 %k,%k64;cvt.u32.u64 %n,%n64;
+ mul.lo.u32 %total,%k,%n;setp.ge.u32 %p,%i,%total;@%p bra WD;
+ div.u32 %row,%i,%n;rem.u32 %col,%i,%n;
+ ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];
+ mov.f64 %z,0d0000000000000000;mov.u32 %j,0;
+ WL:
+ mul.lo.u32 %ia,%j,%k;add.u32 %ia,%ia,%row;mul.lo.u32 %ib,%j,%n;add.u32 %ib,%ib,%col;
+ mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;
+ ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra WL;
+ mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;ld.global.f64 %old,[%pc];add.rn.f64 %z,%z,%old;st.global.f64 [%pc],%z;
+ WD:ret;
+}
+.visible .entry rms_back() {
+ .reg .pred %p,%q;
+ .reg .b32 %i,%t,%b,%m,%w,%j,%base,%idx;
+ .reg .b64 %a,%bb,%c,%m64,%w64,%off,%pa,%pb,%pc;
+ .reg .f64 %x,%g,%prod,%sum,%dot,%wf,%den,%den3,%coef,%v,%z;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;
+ setp.ge.u32 %p,%i,%m;@%p bra RD;
+ ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];
+ mul.lo.u32 %base,%i,%w;mov.u32 %j,0;mov.f64 %sum,0d0000000000000000;mov.f64 %dot,0d0000000000000000;
+ RL:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;
+ ld.global.f64 %x,[%pa];ld.global.f64 %g,[%pb];mul.rn.f64 %prod,%x,%x;add.rn.f64 %sum,%sum,%prod;
+ mul.rn.f64 %prod,%x,%g;add.rn.f64 %dot,%dot,%prod;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%w;@%q bra RL;
+ cvt.rn.f64.u32 %wf,%w;div.rn.f64 %den,%sum,%wf;add.rn.f64 %den,%den,0d3EE4F8B588E368F1;sqrt.rn.f64 %den,%den;
+ mul.rn.f64 %den3,%den,%den;mul.rn.f64 %den3,%den3,%den;mul.rn.f64 %den3,%den3,%wf;div.rn.f64 %coef,%dot,%den3;
+ mov.u32 %j,0;
+ RO:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;add.u64 %pc,%c,%off;
+ ld.global.f64 %x,[%pa];ld.global.f64 %g,[%pb];div.rn.f64 %v,%g,%den;mul.rn.f64 %prod,%x,%coef;sub.rn.f64 %z,%v,%prod;
+ st.global.f64 [%pc],%z;add.u32 %j,%j,1;setp.lt.u32 %q,%j,%w;@%q bra RO;
+ RD:ret;
+}
+.visible .entry relu_back() {
+ .reg .pred %p,%q;
+ .reg .b32 %i,%t,%b,%n;
+ .reg .b64 %a,%bb,%c,%n64,%off,%pa,%pb,%pc;
+ .reg .f64 %x,%g,%z;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %n64,[args+24];cvt.u32.u64 %n,%n64;setp.ge.u32 %p,%i,%n;@%p bra D;
+ ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];mul.wide.u32 %off,%i,8;
+ add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;add.u64 %pc,%c,%off;ld.global.f64 %x,[%pa];ld.global.f64 %g,[%pb];
+ setp.gt.f64 %q,%x,0d0000000000000000;selp.f64 %z,%g,0d0000000000000000,%q;st.global.f64 [%pc],%z;
+ D:ret;
+}
+// Softmax Jacobian vector product, scaled backward through QK score normalization.
+.visible .entry score_back() {
+ .reg .pred %p,%q,%mask;
+ .reg .b32 %i,%t,%b,%m,%heads,%dim,%total,%row,%base,%j,%idx;
+ .reg .b64 %a,%bb,%c,%m64,%h64,%d64,%off,%pa,%pb,%pc;
+ .reg .f64 %prob,%g,%prod,%dot,%df,%factor,%z;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %h64,[args+32];ld.global.u64 %d64,[args+40];
+ cvt.u32.u64 %m,%m64;cvt.u32.u64 %heads,%h64;cvt.u32.u64 %dim,%d64;
+ mul.lo.u32 %total,%m,%heads;setp.ge.u32 %p,%i,%total;@%p bra D;
+ rem.u32 %row,%i,%m;mul.lo.u32 %base,%i,%m;ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];
+ mov.u32 %j,0;mov.f64 %dot,0d0000000000000000;
+ P:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;
+ ld.global.f64 %prob,[%pa];ld.global.f64 %g,[%pb];mul.rn.f64 %prod,%prob,%g;add.rn.f64 %dot,%dot,%prod;
+ add.u32 %j,%j,1;setp.le.u32 %q,%j,%row;@%q bra P;
+ cvt.rn.f64.u32 %df,%dim;sqrt.rn.f64 %df,%df;div.rn.f64 %factor,0d3FF0000000000000,%df;mov.u32 %j,0;
+ N:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;add.u64 %pc,%c,%off;
+ setp.gt.u32 %mask,%j,%row;@%mask bra Z;
+ ld.global.f64 %prob,[%pa];ld.global.f64 %g,[%pb];sub.rn.f64 %z,%g,%dot;mul.rn.f64 %z,%z,%prob;mul.rn.f64 %z,%z,%factor;bra W;
+ Z:mov.f64 %z,0d0000000000000000;
+ W:st.global.f64 [%pc],%z;add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra N;
+ D:ret;
+}
+// embedding gradients: each token/id/column has unique thread, sum matching input positions.
+.visible .entry embed_back() {
+ .reg .pred %p,%q,%match;
+ .reg .b32 %i,%t,%b,%m,%w,%voc,%total,%id,%col,%j,%idx,%tok;
+ .reg .b64 %a,%bb,%c,%m64,%w64,%v64,%off,%pa,%pb,%pc,%tok64;
+ .reg .f64 %z,%g,%old;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];ld.global.u64 %v64,[args+40];
+ cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %voc,%v64;
+ mul.lo.u32 %total,%voc,%w;setp.ge.u32 %p,%i,%total;@%p bra D;
+ div.u32 %id,%i,%w;rem.u32 %col,%i,%w;
+ ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];
+ mov.u32 %j,0;mov.f64 %z,0d0000000000000000;
+ L:mul.wide.u32 %off,%j,8;add.u64 %pa,%a,%off;ld.global.u64 %tok64,[%pa];cvt.u32.u64 %tok,%tok64;
+ setp.ne.u32 %match,%tok,%id;@%match bra S;
+ mul.lo.u32 %idx,%j,%w;add.u32 %idx,%idx,%col;mul.wide.u32 %off,%idx,8;add.u64 %pb,%bb,%off;ld.global.f64 %g,[%pb];add.rn.f64 %z,%z,%g;
+ S:add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra L;
+ mul.wide.u32 %off,%i,8;add.u64 %pc,%c,%off;ld.global.f64 %old,[%pc];add.rn.f64 %z,%z,%old;st.global.f64 [%pc],%z;
+ D:ret;
+}
+// Cross-entropy gradient over global batch token count; row losses appended after M*V gradient entries.
+.visible .entry ce_grad() {
+ .reg .f64 %lm,%lx,%ly,%lp,%ls,%lf;
+ .reg .u32 %lc,%li;
+ .reg .pred %lq;
+ .reg .f64 %er,%enf,%es,%et,%ed,%el;
+ .reg .s32 %en,%ebits;
+ .reg .b64 %eb;
+ .reg .u32 %ej;
+ .reg .pred %ep;
+ .reg .pred %p,%q,%match;
+ .reg .b32 %i,%t,%b,%m,%v,%total,%base,%j,%idx,%label,%lossidx;
+ .reg .b64 %a,%bb,%c,%m64,%v64,%tot64,%off,%pa,%pb,%pc,%label64;
+ .reg .f64 %peak,%val,%sum,%e,%den,%g,%one,%loss,%target;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %m64,[args+24];ld.global.u64 %v64,[args+32];ld.global.u64 %tot64,[args+40];
+ cvt.u32.u64 %m,%m64;cvt.u32.u64 %v,%v64;cvt.u32.u64 %total,%tot64;
+ setp.ge.u32 %p,%i,%m;@%p bra D;
+ ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];
+ mul.lo.u32 %base,%i,%v;mul.wide.u32 %off,%base,8;add.u64 %pa,%a,%off;ld.global.f64 %peak,[%pa];
+ mul.wide.u32 %off,%i,8;add.u64 %pb,%bb,%off;ld.global.u64 %label64,[%pb];cvt.u32.u64 %label,%label64;
+ mov.u32 %j,0;
+ P:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;ld.global.f64 %val,[%pa];max.f64 %peak,%peak,%val;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%v;@%q bra P;
+ mov.u32 %j,0;mov.f64 %sum,0d0000000000000000;
+ E:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;add.u64 %pc,%c,%off;
+ ld.global.f64 %val,[%pa];sub.rn.f64 %val,%val,%peak;setp.lt.f64 %ep,%val,0dC085E00000000000;@%ep bra CX_ZERO;
+ mul.rn.f64 %er,%val,0d3FF71547652B82FE;cvt.rmi.s32.f64 %en,%er;cvt.rn.f64.s32 %enf,%en;
+ mul.rn.f64 %er,%enf,0d3FE62E42FEFA39EF;sub.rn.f64 %er,%val,%er;
+ mov.f64 %es,0d3FF0000000000000;mov.f64 %et,0d3FF0000000000000;mov.u32 %ej,1;
+ CX_EXP: cvt.rn.f64.u32 %ed,%ej;mul.rn.f64 %et,%et,%er;div.rn.f64 %et,%et,%ed;add.rn.f64 %es,%es,%et;add.u32 %ej,%ej,1;setp.le.u32 %ep,%ej,20;@%ep bra CX_EXP;
+ add.s32 %ebits,%en,1023;cvt.u64.s32 %eb,%ebits;shl.b64 %eb,%eb,52;mov.b64 %el,%eb;mul.rn.f64 %e,%es,%el;bra CX_END;
+ CX_ZERO: mov.f64 %e,0d0000000000000000;
+ CX_END: 
+ add.rn.f64 %sum,%sum,%e;st.global.f64 [%pc],%e;add.u32 %j,%j,1;setp.lt.u32 %q,%j,%v;@%q bra E;
+ cvt.rn.f64.u32 %den,%total;mov.u32 %j,0;
+ N:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pc,%c,%off;ld.global.f64 %e,[%pc];
+ div.rn.f64 %g,%e,%sum;setp.eq.u32 %match,%j,%label;selp.f64 %one,0d3FF0000000000000,0d0000000000000000,%match;
+ sub.rn.f64 %g,%g,%one;div.rn.f64 %g,%g,%den;st.global.f64 [%pc],%g;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%v;@%q bra N;
+ add.u32 %idx,%base,%label;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;ld.global.f64 %target,[%pa];
+ mov.f64 %lm,%sum;mov.u32 %lc,0;
+ CL_REDUCE: setp.lt.f64 %lq,%lm,0d4000000000000000;@%lq bra CL_SERIES;mul.rn.f64 %lm,%lm,0d3FE0000000000000;add.u32 %lc,%lc,1;bra CL_REDUCE;
+ CL_SERIES: sub.rn.f64 %lx,%lm,0d3FF0000000000000;add.rn.f64 %ly,%lm,0d3FF0000000000000;div.rn.f64 %lx,%lx,%ly;mul.rn.f64 %ly,%lx,%lx;mov.f64 %lp,%lx;mov.f64 %ls,%lx;mov.u32 %li,3;
+ CL_LOOP: mul.rn.f64 %lp,%lp,%ly;cvt.rn.f64.u32 %lf,%li;div.rn.f64 %lf,%lp,%lf;add.rn.f64 %ls,%ls,%lf;add.u32 %li,%li,2;setp.le.u32 %lq,%li,41;@%lq bra CL_LOOP;
+ add.rn.f64 %ls,%ls,%ls;cvt.rn.f64.u32 %lf,%lc;mul.rn.f64 %lf,%lf,0d3FE62E42FEFA39EF;add.rn.f64 %loss,%ls,%lf;add.rn.f64 %loss,%loss,%peak;sub.rn.f64 %loss,%loss,%target;div.rn.f64 %loss,%loss,%den;
+ mul.lo.u32 %lossidx,%m,%v;add.u32 %lossidx,%lossidx,%i;mul.wide.u32 %off,%lossidx,8;add.u64 %pc,%c,%off;st.global.f64 [%pc],%loss;
+ D:ret;
+}
+.visible .entry sum_accum() {
+ .reg .pred %p,%q;
+ .reg .b32 %i,%n,%j;
+ .reg .b64 %a,%c,%n64,%off,%pa;
+ .reg .f64 %x,%z,%old;
+ mov.u32 %i,%tid.x;setp.ne.u32 %p,%i,0;@%p bra D;
+ ld.global.u64 %a,[args];ld.global.u64 %c,[args+16];ld.global.u64 %n64,[args+24];cvt.u32.u64 %n,%n64;
+ mov.u32 %j,0;mov.f64 %z,0d0000000000000000;
+ L:mul.wide.u32 %off,%j,8;add.u64 %pa,%a,%off;ld.global.f64 %x,[%pa];add.rn.f64 %z,%z,%x;
+ add.u32 %j,%j,1;setp.lt.u32 %q,%j,%n;@%q bra L;
+ ld.global.f64 %old,[%c];add.rn.f64 %z,%z,%old;st.global.f64 [%c],%z;
+ D:ret;
+}
+.visible .entry zero() {
+ .reg .pred %p;
+ .reg .b32 %i,%t,%b,%n;
+ .reg .b64 %a,%n64,%off,%pa;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %n64,[args+24];cvt.u32.u64 %n,%n64;setp.ge.u32 %p,%i,%n;@%p bra D;
+ ld.global.u64 %a,[args];mul.wide.u32 %off,%i,8;add.u64 %pa,%a,%off;st.global.u64 [%pa],0;
+ D:ret;
+}
+.visible .entry adam_bias() {
+ .reg .pred %p;
+ .reg .b32 %i;
+ .reg .b64 %a;
+ .reg .f64 %x,%y;
+ mov.u32 %i,%tid.x;setp.ne.u32 %p,%i,0;@%p bra D;
+ ld.global.u64 %a,[args];ld.global.f64 %x,[%a];ld.global.f64 %y,[%a+8];
+ mul.rn.f64 %x,%x,0d3FECCCCCCCCCCCCD;mul.rn.f64 %y,%y,0d3FEFF7CED916872B;
+ st.global.f64 [%a],%x;st.global.f64 [%a+8],%y;
+ D:ret;
+}
+.visible .entry adam_update() {
+ .reg .pred %p;
+ .reg .b32 %i,%t,%b,%n;
+ .reg .b64 %a,%gg,%m,%v,%bias,%n64,%off,%pa,%pg,%pm,%pv;
+ .reg .f64 %x,%g,%mm,%vv,%b1,%b2,%p1,%p2,%mc,%vc,%den,%delta;
+ mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;
+ ld.global.u64 %n64,[args+40];cvt.u32.u64 %n,%n64;setp.ge.u32 %p,%i,%n;@%p bra D;
+ ld.global.u64 %a,[args];ld.global.u64 %gg,[args+8];ld.global.u64 %m,[args+16];ld.global.u64 %v,[args+24];ld.global.u64 %bias,[args+32];
+ mul.wide.u32 %off,%i,8;add.u64 %pa,%a,%off;add.u64 %pg,%gg,%off;add.u64 %pm,%m,%off;add.u64 %pv,%v,%off;
+ ld.global.f64 %x,[%pa];ld.global.f64 %g,[%pg];ld.global.f64 %mm,[%pm];ld.global.f64 %vv,[%pv];ld.global.f64 %b1,[%bias];ld.global.f64 %b2,[%bias+8];
+ mul.rn.f64 %p1,%mm,0d3FECCCCCCCCCCCCD;mul.rn.f64 %p2,%g,0d3FB999999999999A;add.rn.f64 %mm,%p1,%p2;
+ mul.rn.f64 %p1,%vv,0d3FEFF7CED916872B;mul.rn.f64 %p2,%g,0d3F50624DD2F1A9FC;mul.rn.f64 %p2,%p2,%g;add.rn.f64 %vv,%p1,%p2;
+ st.global.f64 [%pm],%mm;st.global.f64 [%pv],%vv;
+ sub.rn.f64 %p1,0d3FF0000000000000,%b1;sub.rn.f64 %p2,0d3FF0000000000000,%b2;div.rn.f64 %mc,%mm,%p1;div.rn.f64 %vc,%vv,%p2;
+ sqrt.rn.f64 %den,%vc;add.rn.f64 %den,%den,0d3E45798EE2308C3A;
+ mul.rn.f64 %delta,%mc,0d3F747AE147AE147B;div.rn.f64 %delta,%delta,%den;sub.rn.f64 %x,%x,%delta;st.global.f64 [%pa],%x;
+ D:ret;
+}

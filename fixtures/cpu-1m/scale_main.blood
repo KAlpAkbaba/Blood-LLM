@@ -1,0 +1,20 @@
+namespace aktivra
+priv fn scale1m_config()->StableConfig{StableConfig{vocab:259,width:176,hidden:352,layers:4,heads:4,batch:2,lr:0.005}}
+priv fn scale1m_fresh_docs()->Vec<str>{["A white scarf lay across the green chair.","Küçük saat kitapların yanında duruyordu.","The baker folded the paper bag twice.","Kedi açık mavi minderin üstüne oturdu.","A yellow lantern hung above the staircase.","Çocuk camdaki buğuyu eliyle sildi.","The empty basket stood under the table.","Rüzgar avludaki kuru yaprakları dağıttı."]}
+priv fn scale1m_write(path:str,tok:ByteTokenizer,c:StableConfig,s:StableState) needs {std.sys.Fs} fails {std.sys.IoError}{let bytes=stable_checkpoint(tok,c,s);std.sys.Fs.write_atomic(path,bytes.view_of())?}
+pub fn main() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock} fails {std.sys.IoError}{
+    let args=std.os.args();assert args.len()==1 && (args[0]=="small" || args[0]=="full")
+    let steps=if args[0]=="small"{1u64}else{32u64};let c=scale1m_config();let tok=full_byte_tokenizer();let tr=prose_train_docs();let train=text_examples(tok,tr);assert stable_params(c)==1082400
+    let s=StableState.new(c,train);scale1m_write("init-fp64.blmd",tok,c,s)?
+    let grad=stable_batch(c,s.weights,train,[0,1]);let bytes:Vec<u8>=[];bytes.push_u64_le(grad.targets);bytes.push_u64_le(grad.loss.to_bits());for g in grad.grad{for z in g.data{bytes.push_u64_le(z.to_bits())}};std.sys.Fs.write_atomic("initial-grad-fp64.bin",bytes.view_of())?
+    let a=std.sys.Clock.now();s.advance(c,train,steps);let b=std.sys.Clock.now();std.sys.Stdio.write_out("TRAIN_TIME_NS,${b-a},$steps\n")?;scale1m_write("train-fp64.blmd",tok,c,s)?
+    let .Some(loaded)=stable_load("train-fp64.blmd",c,s.corpus)? else{assert false;return};assert stable_checkpoint(tok,c,s)==stable_checkpoint(loaded.tokenizer,c,loaded.state)
+    if steps==32{let r=StableState.new(c,train);r.advance(c,train,16);scale1m_write("mid-fp64.blmd",tok,c,r)?;let .Some(res)=stable_load("mid-fp64.blmd",c,r.corpus)? else{assert false;return};res.state.advance(c,train,16);scale1m_write("resume-fp64.blmd",tok,c,res.state)?;assert stable_checkpoint(tok,c,s)==stable_checkpoint(res.tokenizer,c,res.state)}
+    let prefix=tok.encode("Sabah",false);let logits=stable_forward(prefix.view_of(),s.weights,c);let out:Vec<u8>=[];for z in logits.data{out.push_u64_le(z.to_bits())};std.sys.Fs.write_atomic("prompt-logits-fp64.bin",out.view_of())?
+    let ids=stable_generate(tok,c,s.weights,"Sabah",12);let data:Vec<u8>=[];for id in ids{data.push_u64_le(id)};std.sys.Fs.write_atomic("generated-ids.bin",data.view_of())?;let .Some(raw)=tok.decode(ids.view_of()) else{assert false;return};std.sys.Fs.write_atomic("generated-tr-bytes.bin",raw.view_of())?
+    let en=stable_generate(tok,c,s.weights,"The morning",12);let enbytes:Vec<u8>=[];for id in en{enbytes.push_u64_le(id)};std.sys.Fs.write_atomic("generated-en-ids.bin",enbytes.view_of())?;let .Some(er)=tok.decode(en.view_of()) else{assert false;return};std.sys.Fs.write_atomic("generated-en-bytes.bin",er.view_of())?
+    if steps==32{let splits:Vec<Vec<str>>=[tr,prose_val_docs(),prose_test_docs(),prose_challenge_docs(),scale1m_fresh_docs()];let labels:Vec<str>=["train","val","test","challenge","fresh"]
+        for i in 0..splits.len(){let ex=text_examples(tok,splits[i]);let before=stable_metrics(ex,stable_weights(c),c);let after=stable_metrics(ex,s.weights,c);std.sys.Stdio.write_out("METRICS,${labels[i]},${before.loss},${before.correct},${after.loss},${after.correct},${after.total}\n")?}}
+    std.sys.Stdio.write_out("MODEL,${stable_params(c)},${stable_params(c)*8},${stable_checkpoint(tok,c,s).len()},$steps\n")?
+}
+test "scale 1m parameter and original configuration remains valid" {let c=scale1m_config();assert stable_params(c)==1082400;let base=stable_default(259);assert stable_params(base)==98688;let w=stable_weights(c);assert w.len()==26;let z=stable_forward([0,7],w,c);assert z.rows==2 && z.cols==259;for x in z.data{assert x.is_finite()}}

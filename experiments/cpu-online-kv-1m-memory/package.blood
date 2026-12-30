@@ -1,0 +1,1 @@
+Package { name:"aktivra", entry:"aktivra.main", caps:[.Stdio,.Fs,.Env,.Clock], test_caps:[.Fs], ffi:Ffi { symbols:["GetCurrentProcess","K32GetProcessMemoryInfo"], windows:Link { libs:["kernel32"] } } }

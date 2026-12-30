@@ -1,0 +1,1128 @@
+namespace aktivra
+pub struct Tensor {
+    rows: u64
+    cols: u64
+    data: Vec<f64>
+}
+pub fn zeros(rows: u64, cols: u64) -> Tensor {
+    assert rows > 0 && cols > 0
+    Tensor { rows, cols, data: Vec.filled<f64>(rows * cols, 0.0) }
+}
+pub fn tensor(rows: u64, cols: u64, data: [f64]) -> Tensor {
+    assert data.len() == rows * cols
+    let output = zeros(rows, cols)
+    for i in 0..data.len() {
+        assert data[i].is_finite()
+        output.data[i] = data[i]
+    }
+    output
+}
+pub fn same(a: Tensor, b: Tensor) -> bool {
+    a.rows == b.rows && a.cols == b.cols
+}
+pub fn matmul(a: Tensor, b: Tensor) -> Tensor {
+    assert a.cols == b.rows
+    let c = zeros(a.rows, b.cols)
+    for i in 0..a.rows {
+        for k in 0..a.cols {
+            let av=a.data[i*a.cols+k]
+            for j in 0..b.cols {
+                c.data[i*b.cols+j] += av*b.data[k*b.cols+j]
+            }
+        }
+    }
+    c
+}
+pub fn plus(a: Tensor, b: Tensor) -> Tensor {
+    assert same(a,b)
+    let c = zeros(a.rows,a.cols)
+    for i in 0..a.data.len() {
+        c.data[i] = a.data[i] + b.data[i]
+    }
+    c
+}
+pub fn product(a: Tensor,b: Tensor) -> Tensor {
+    assert same(a,b)
+    let c = zeros(a.rows,a.cols)
+    for i in 0..a.data.len() {
+        c.data[i] = a.data[i] * b.data[i]
+    }
+    c
+}
+priv fn total(a: Tensor) -> f64 {
+    let s: f64 = 0.0
+    for x in a.data {
+        s += x
+    }
+    s
+}
+@derive(Copy)
+pub enum Op { Leaf, Add, Mul, Matmul, Sum, Relu, Nll, Transpose, Causal, Rms, SliceCols, ConcatCols, GatherRows }
+pub struct Node {
+    val: Tensor
+    grad: Tensor
+    op: Op
+    a: u64
+    b: u64
+    labels: Vec<u64>
+}
+pub struct Tape {
+    nodes: Vec<Node>
+}
+pub fn Tape.new() -> Tape {
+    Tape { nodes: [] }
+}
+pub fn Tape.push(mut t:Tape,move v:Tensor,op:Op,a:u64,b:u64,move labels:Vec<u64>) -> u64 {
+    let id = t.nodes.len()
+    let grad = zeros(v.rows,v.cols)
+    t.nodes.push(Node { val: move v, grad: move grad, op, a, b, labels: move labels })
+    id
+}
+pub fn Tape.leaf(mut t:Tape, move v:Tensor) -> u64 {
+    t.push(move v, .Leaf, 0, 0, [])
+}
+pub fn Tape.add(mut t:Tape,a:u64,b:u64) -> u64 {
+    let v = plus(t.nodes[a].val,t.nodes[b].val)
+    t.push(move v,.Add,a,b,[])
+}
+pub fn Tape.mul(mut t:Tape,a:u64,b:u64) -> u64 {
+    let v = product(t.nodes[a].val,t.nodes[b].val)
+    t.push(move v,.Mul,a,b,[])
+}
+pub fn Tape.mm(mut t:Tape,a:u64,b:u64) -> u64 {
+    let v = matmul(t.nodes[a].val,t.nodes[b].val)
+    t.push(move v,.Matmul,a,b,[])
+}
+pub fn Tape.gather_rows(mut t:Tape,w:u64,ids:[u64]) -> u64 {
+    assert ids.len()>0
+    let src=t.nodes[w].val
+    let v=zeros(ids.len(),src.cols)
+    let rows:Vec<u64>=[]
+    for i in 0..ids.len() {assert ids[i]<src.rows;rows.push(ids[i]);for j in 0..src.cols {v.data[i*src.cols+j]=src.data[ids[i]*src.cols+j]}}
+    t.push(move v,.GatherRows,w,0,move rows)
+}
+priv fn Tape.sum(mut t:Tape,a:u64) -> u64 {
+    let s = total(t.nodes[a].val)
+    t.push(tensor(1,1,[s]),.Sum,a,0,[])
+}
+pub fn Tape.relu(mut t:Tape,a:u64) -> u64 {
+    let v = zeros(t.nodes[a].val.rows,t.nodes[a].val.cols)
+    for j in 0..v.data.len() {
+        let x = t.nodes[a].val.data[j]
+        v.data[j] = if x > 0.0 { x } else { 0.0 }
+    }
+    t.push(move v,.Relu,a,0,[])
+}
+pub fn logsumexp(v:Tensor, row:u64) -> f64 {
+    let peak = v.data[row*v.cols]
+    for j in 0..v.cols {
+        let x = v.data[row*v.cols+j]
+        if x > peak { peak = x }
+    }
+    let accum:f64 = 0.0
+    for j in 0..v.cols {
+        accum += (v.data[row*v.cols+j]-peak).exp()
+    }
+    peak + accum.ln()
+}
+pub fn Tape.nll(mut t:Tape,a:u64,move labels:Vec<u64>) -> u64 {
+    let rows = t.nodes[a].val.rows
+    assert labels.len() == rows
+    let loss:f64 = 0.0
+    for i in 0..rows {
+        assert labels[i] < t.nodes[a].val.cols
+        loss += logsumexp(t.nodes[a].val,i)-t.nodes[a].val.data[i*t.nodes[a].val.cols+labels[i]]
+    }
+    t.push(tensor(1,1,[loss/rows.to_f64()]),.Nll,a,0,move labels)
+}
+pub fn Tape.backward(mut t:Tape,root:u64) {
+    assert t.nodes[root].val.data.len() == 1
+    for node in mut t.nodes {
+        for g in mut node.grad.data {
+            g = 0.0
+        }
+    }
+    t.nodes[root].grad.data[0] = 1.0
+    let index = root + 1
+    while index > 0 {
+        index -= 1
+        let a = t.nodes[index].a
+        let b = t.nodes[index].b
+        let op = t.nodes[index].op
+        match op {
+            .Leaf => {}
+            .GatherRows => {
+                let cols=t.nodes[a].val.cols
+                for i in 0..t.nodes[index].labels.len() {
+                    let row=t.nodes[index].labels[i]
+                    for j in 0..cols {t.nodes[a].grad.data[row*cols+j]+=t.nodes[index].grad.data[i*cols+j]}
+                }
+            }
+            .Add => {
+                for i in 0..t.nodes[index].grad.data.len() {
+                    let g = t.nodes[index].grad.data[i]
+                    t.nodes[a].grad.data[i] += g
+                    t.nodes[b].grad.data[i] += g
+                }
+            }
+            .Mul => {
+                for i in 0..t.nodes[index].grad.data.len() {
+                    let g = t.nodes[index].grad.data[i]
+                    let va = t.nodes[a].val.data[i]
+                    let vb = t.nodes[b].val.data[i]
+                    t.nodes[a].grad.data[i] += g*vb
+                    t.nodes[b].grad.data[i] += g*va
+                }
+            }
+            .Sum => {
+                let g = t.nodes[index].grad.data[0]
+                for i in 0..t.nodes[a].grad.data.len() {
+                    t.nodes[a].grad.data[i] += g
+                }
+            }
+            .Relu => {
+                for i in 0..t.nodes[index].grad.data.len() {
+                    let g = t.nodes[index].grad.data[i]
+                    let v = t.nodes[a].val.data[i]
+                    if v > 0.0 { t.nodes[a].grad.data[i] += g }
+                }
+            }
+            .Matmul => {
+                let m = t.nodes[a].val.rows
+                let n = t.nodes[b].val.cols
+                let q = t.nodes[a].val.cols
+                if a==b {
+                    for i in 0..m {for k in 0..q {let va=t.nodes[a].val.data[i*q+k];for j in 0..n {let g=t.nodes[index].grad.data[i*n+j];let vb=t.nodes[b].val.data[k*n+j];t.nodes[a].grad.data[i*q+k]+=g*vb;t.nodes[b].grad.data[k*n+j]+=g*va}}}
+                } else {
+                    for i in 0..m {
+                        for k in 0..q {
+                            let va=t.nodes[a].val.data[i*q+k]
+                            let ga=t.nodes[a].grad.data[i*q+k]
+                            for j in 0..n {
+                                let g=t.nodes[index].grad.data[i*n+j]
+                                let vb=t.nodes[b].val.data[k*n+j]
+                                ga+=g*vb
+                                t.nodes[b].grad.data[k*n+j]+=g*va
+                            }
+                            t.nodes[a].grad.data[i*q+k]=ga
+                        }
+                    }
+                }
+            }
+            .SliceCols => {
+                let start=b
+                let cols=t.nodes[a].val.cols
+                let width=t.nodes[index].val.cols
+                for i in 0..t.nodes[index].val.rows {
+                    for j in 0..width {
+                        let g=t.nodes[index].grad.data[i*width+j]
+                        t.nodes[a].grad.data[i*cols+start+j]+=g
+                    }
+                }
+            }
+            .ConcatCols => {
+                let left=t.nodes[a].val.cols
+                let right=t.nodes[b].val.cols
+                let cols=left+right
+                for i in 0..t.nodes[index].val.rows {
+                    for j in 0..left {
+                        let g=t.nodes[index].grad.data[i*cols+j]
+                        t.nodes[a].grad.data[i*left+j]+=g
+                    }
+                    for j in 0..right {
+                        let g=t.nodes[index].grad.data[i*cols+left+j]
+                        t.nodes[b].grad.data[i*right+j]+=g
+                    }
+                }
+            }
+            .Rms => {
+                let rows=t.nodes[a].val.rows
+                let cols=t.nodes[a].val.cols
+                for i in 0..rows {
+                    let scale=rms_scale(t.nodes[a].val,i)
+                    let dot:f64=0.0
+                    for j in 0..cols {
+                        let offset=i*cols+j
+                        let x=t.nodes[a].val.data[offset]
+                        let g=t.nodes[index].grad.data[offset]
+                        dot+=x*g
+                    }
+                    for j in 0..cols {
+                        let offset=i*cols+j
+                        let x=t.nodes[a].val.data[offset]
+                        let g=t.nodes[index].grad.data[offset]
+                        t.nodes[a].grad.data[offset] += g/scale-x*dot/(cols.to_f64()*scale*scale*scale)
+                    }
+                }
+            }
+            .Transpose => {
+                let rows=t.nodes[a].val.rows
+                let cols=t.nodes[a].val.cols
+                for i in 0..rows {
+                    for j in 0..cols {
+                        let g=t.nodes[index].grad.data[j*rows+i]
+                        t.nodes[a].grad.data[i*cols+j] += g
+                    }
+                }
+            }
+            .Causal => {
+                let n=t.nodes[a].val.rows
+                for i in 0..n {
+                    let dot:f64=0.0
+                    for j in 0..=i {
+                        let p=t.nodes[index].val.data[i*n+j]
+                        let g=t.nodes[index].grad.data[i*n+j]
+                        dot += p*g
+                    }
+                    for j in 0..=i {
+                        let p=t.nodes[index].val.data[i*n+j]
+                        let g=t.nodes[index].grad.data[i*n+j]
+                        t.nodes[a].grad.data[i*n+j] += p*(g-dot)
+                    }
+                }
+            }
+            .Nll => {
+                let rows = t.nodes[a].val.rows
+                let cols = t.nodes[a].val.cols
+                let g = t.nodes[index].grad.data[0]/rows.to_f64()
+                for i in 0..rows {
+                    let norm = logsumexp(t.nodes[a].val,i)
+                    let label = t.nodes[index].labels[i]
+                    for j in 0..cols {
+                        let probability=(t.nodes[a].val.data[i*cols+j]-norm).exp()
+                        let target:f64 = if j == label { 1.0 } else { 0.0 }
+                        t.nodes[a].grad.data[i*cols+j] += g*(probability-target)
+                    }
+                }
+            }
+        }
+    }
+}
+pub struct Adam {
+    m: Tensor
+    v: Tensor
+    b1pow: f64
+    b2pow: f64
+}
+pub fn Adam.new(rows:u64,cols:u64) -> Adam {
+    Adam { m:zeros(rows,cols),v:zeros(rows,cols),b1pow:1.0,b2pow:1.0 }
+}
+pub fn Adam.update(mut t:Adam,mut p:Tensor,g:Tensor,lr:f64) {
+    assert same(p,g) && same(p,t.m)
+    t.b1pow *= 0.9
+    t.b2pow *= 0.999
+    for i in 0..p.data.len() {
+        let dx = g.data[i]
+        assert dx.is_finite()
+        t.m.data[i] = 0.9*t.m.data[i] + 0.1*dx
+        t.v.data[i] = 0.999*t.v.data[i] + 0.001*dx*dx
+        let mc = t.m.data[i]/(1.0-t.b1pow)
+        let vc = t.v.data[i]/(1.0-t.b2pow)
+        p.data[i] -= lr*mc/(vc.sqrt()+0.00000001)
+    }
+}
+pub fn sgd(mut p:Tensor,g:Tensor,lr:f64) {
+    assert same(p,g)
+    for i in 0..p.data.len() {
+        assert g.data[i].is_finite()
+        p.data[i] -= lr*g.data[i]
+    }
+}
+priv fn near(a:f64,b:f64,eps:f64) -> bool {
+    (a-b).abs() < eps
+}
+test "matmul known rectangle" {
+    let c=matmul(tensor(2,3,[1.0,2.0,3.0,4.0,5.0,6.0]),tensor(3,2,[7.0,8.0,9.0,10.0,11.0,12.0]))
+    assert c.data[0] == 58.0
+    assert c.data[1] == 64.0
+    assert c.data[2] == 139.0
+    assert c.data[3] == 154.0
+}
+test "reverse mode accumulates shared parents, resets repeat" {
+    let tape=Tape.new()
+    let a=tape.leaf(tensor(1,2,[2.0,3.0]))
+    let p=tape.mul(a,a)
+    let q=tape.add(p,a)
+    let loss=tape.sum(q)
+    tape.backward(loss)
+    assert tape.nodes[a].grad.data[0] == 5.0
+    assert tape.nodes[a].grad.data[1] == 7.0
+    tape.backward(loss)
+    assert tape.nodes[a].grad.data[1] == 7.0
+}
+test "adam first step and sgd known" {
+    let p=tensor(1,2,[1.0,2.0])
+    let g=tensor(1,2,[0.1,-0.2])
+    let a=Adam.new(1,2)
+    a.update(mut p,g,0.01)
+    assert near(p.data[0],0.99,0.0000001)
+    assert near(p.data[1],2.01,0.0000001)
+    sgd(mut p,g,0.1)
+    assert near(p.data[0],0.98,0.0000001)
+    assert near(p.data[1],2.03,0.0000001)
+}
+
+pub fn relu_tensor(x:Tensor) -> Tensor {
+    let c=zeros(x.rows,x.cols)
+    for i in 0..x.data.len() {
+        let z=x.data[i]
+        c.data[i] = if z > 0.0 { z } else { 0.0 }
+    }
+    c
+}
+pub fn model_loss(x:Tensor,w1:Tensor,w2:Tensor,labels:[u64]) -> f64 {
+    let logits=matmul(relu_tensor(matmul(x,w1)),w2)
+    let loss:f64=0.0
+    for i in 0..logits.rows {
+        loss += logsumexp(logits,i)-logits.data[i*logits.cols+labels[i]]
+    }
+    loss/logits.rows.to_f64()
+}
+pub fn copied(x:Tensor) -> Tensor {
+    tensor(x.rows,x.cols,x.data.view_of())
+}
+priv fn check_model_grads(x:Tensor,w1:Tensor,w2:Tensor,labels:[u64]) -> f64 {
+    let tape = Tape.new()
+    let input = tape.leaf(copied(x))
+    let a = tape.leaf(copied(w1))
+    let b = tape.leaf(copied(w2))
+    let z = tape.mm(input,a)
+    let hidden = tape.relu(z)
+    let logits = tape.mm(hidden,b)
+    let ids:Vec<u64> = []
+    for i in labels { ids.push(i) }
+    let loss=tape.nll(logits,move ids)
+    let maximum:f64=0.0
+    tape.backward(loss)
+    let up=copied(w1)
+    let down=copied(w1)
+    let eps:f64=0.00001
+    for j in 0..w1.data.len() {
+        up.data[j]=w1.data[j]+eps
+        down.data[j]=w1.data[j]-eps
+        let numeric=(model_loss(x,up,w2,labels)-model_loss(x,down,w2,labels))/(2.0*eps)
+        let error=(numeric-tape.nodes[a].grad.data[j]).abs()
+        if error > maximum { maximum = error }
+        up.data[j]=w1.data[j]
+        down.data[j]=w1.data[j]
+    }
+    let up2=copied(w2)
+    let down2=copied(w2)
+    for j in 0..w2.data.len() {
+        up2.data[j]=w2.data[j]+eps
+        down2.data[j]=w2.data[j]-eps
+        let numeric=(model_loss(x,w1,up2,labels)-model_loss(x,w1,down2,labels))/(2.0*eps)
+        let error=(numeric-tape.nodes[b].grad.data[j]).abs()
+        if error > maximum { maximum = error }
+        up2.data[j]=w2.data[j]
+        down2.data[j]=w2.data[j]
+    }
+    maximum
+}
+pub fn one_hot(tokens:[u64],vocab:u64) -> Tensor {
+    let x=zeros(tokens.len(),vocab)
+    for i in 0..tokens.len() {
+        assert tokens[i] < vocab
+        x.data[i*vocab+tokens[i]]=1.0
+    }
+    x
+}
+pub fn accuracy(x:Tensor,w1:Tensor,w2:Tensor,labels:[u64]) -> f64 {
+    let z=matmul(relu_tensor(matmul(x,w1)),w2)
+    let correct:u64=0
+    for i in 0..z.rows {
+        let argmax:u64=0
+        for j in 1..z.cols {
+            if z.data[i*z.cols+j] > z.data[i*z.cols+argmax] { argmax=j }
+        }
+        if argmax == labels[i] { correct+=1 }
+    }
+    correct.to_f64()/z.rows.to_f64()
+}
+@derive(Copy)
+pub struct Report {
+    train_before:f64
+    train_after:f64
+    validation_before:f64
+    validation_after:f64
+    validation_accuracy:f64
+}
+pub fn demo(use_adam:bool,steps:u64) -> Report {
+    let train=one_hot([0,1,2,3,0,1,2,3,0,1,2,3],4)
+    let val=one_hot([2,0,3,1,3,2,1,0],4)
+    let labels:Vec<u64>=[1,2,3,0,1,2,3,0,1,2,3,0]
+    let validation:Vec<u64>=[3,1,0,2,0,3,2,1]
+    let w1=tensor(4,4,[0.5,0.1,0.2,0.3,0.3,0.6,0.2,0.1,0.2,0.3,0.7,0.1,0.1,0.2,0.3,0.8])
+    let w2=tensor(4,4,[0.1,-0.2,0.03,0.07,0.2,0.11,-0.13,0.16,0.12,0.09,0.25,-0.12,-0.1,0.01,0.17,0.2])
+    let train_before=model_loss(train,w1,w2,labels.view_of())
+    let validation_before=model_loss(val,w1,w2,validation.view_of())
+    let opt1=Adam.new(4,4)
+    let opt2=Adam.new(4,4)
+    for i in 0..steps {
+        let t=Tape.new()
+        let x=t.leaf(copied(train))
+        let a=t.leaf(copied(w1))
+        let b=t.leaf(copied(w2))
+        let h=t.mm(x,a)
+        let r=t.relu(h)
+        let z=t.mm(r,b)
+        let ids:Vec<u64>=[]
+        for label in labels { ids.push(label) }
+        let loss=t.nll(z,move ids)
+        t.backward(loss)
+        if use_adam {
+            opt1.update(mut w1,t.nodes[a].grad,0.03)
+            opt2.update(mut w2,t.nodes[b].grad,0.03)
+        } else {
+            sgd(mut w1,t.nodes[a].grad,0.3)
+            sgd(mut w2,t.nodes[b].grad,0.3)
+        }
+    }
+    Report { train_before,train_after:model_loss(train,w1,w2,labels.view_of()),validation_before,validation_after:model_loss(val,w1,w2,validation.view_of()),validation_accuracy:accuracy(val,w1,w2,validation.view_of()) }
+}
+test "all 32 weight gradients agree with centered differences" {
+    let x=one_hot([0,1,2,3],4)
+    let w1=tensor(4,4,[0.5,-0.1,0.2,0.3,0.3,0.6,-0.2,0.1,0.2,0.3,0.7,0.1,0.1,-0.2,0.3,0.8])
+    let w2=tensor(4,4,[0.1,-0.2,0.03,0.07,0.2,0.11,-0.13,0.16,0.12,0.09,0.25,-0.12,-0.1,0.01,0.17,0.2])
+    let error=check_model_grads(x,w1,w2,[1,2,3,0])
+
+    assert error < 0.000001
+}
+test "stable NLL for huge logits" {
+    let t=Tape.new()
+    let a=t.leaf(tensor(1,2,[1000.0,1000.0]))
+    let loss=t.nll(a,[0])
+    t.backward(loss)
+    assert near(t.nodes[loss].val.data[0],0.6931471805599453,0.0000001)
+    assert near(t.nodes[a].grad.data[0],-0.5,0.0000001)
+    assert near(t.nodes[a].grad.data[1],0.5,0.0000001)
+}
+test "adam learns synthetic four-token language" {
+    let r=demo(true,150)
+
+
+
+
+    assert near(r.train_before,1.4832448018150224,0.0000001)
+    assert near(r.train_after,0.00449681375586275,0.0000001)
+    assert near(r.validation_after,0.00449681375586275,0.0000001)
+    assert r.validation_accuracy == 1.0
+}
+test "sgd learns synthetic four-token language" {
+    let r=demo(false,150)
+
+
+
+
+    assert near(r.train_before,1.4832448018150224,0.0000001)
+    assert near(r.train_after,0.015698673611895364,0.0000001)
+    assert near(r.validation_after,0.015698673611895364,0.0000001)
+    assert r.validation_accuracy == 1.0
+}
+priv fn legacy_main() needs {std.sys.Stdio,std.sys.Fs} fails {std.sys.IoError} {
+    let a=demo(true,150)
+    let s=demo(false,150)
+    let attn=attention_demo(700)
+    let decoder=transformer_demo(700)
+    let doc_model=text_demo(32)
+    save_text_model("text-model.blmd",doc_model.tokenizer,doc_model.config,doc_model.state)?
+    let .Some(text_reloaded)=load_text_model("text-model.blmd")? else { return }
+    let resumed_gen=text_generated(text_reloaded.tokenizer,text_reloaded.config,text_reloaded.state.weights,"blue fox",8)
+    assert resumed_gen==doc_model.generated
+    std.sys.Stdio.write_out("Text model parameters ${doc_model.config.parameters()}, val loss ${doc_model.validation_after.loss}, test loss ${doc_model.test_after.loss}\n")?
+    let candidate=v3_demo(16)
+    save_v3_model("text-v03.blmd",candidate.tokenizer,candidate.config,candidate.state)?
+    let .Some(v3_loaded)=load_v3_model("text-v03.blmd",candidate.config,candidate.state.corpus)? else { return }
+    let v3_gen=v3_generate(v3_loaded.tokenizer,v3_loaded.config,v3_loaded.state.model.weights,"blue fox",8)
+    assert v3_gen==candidate.generated
+    let fp32=cast_weights32(v3_loaded.state.model.weights)
+    let fp32_gen=v3_generate32(v3_loaded.tokenizer,v3_loaded.config,fp32,"blue fox",8)
+    let fp32_val=v3_metrics32(text_examples(v3_loaded.tokenizer,synthetic_validation()),fp32,v3_loaded.config)
+    std.sys.Stdio.write_out("v03 heads ${candidate.config.heads}, batch ${candidate.config.batch}, optimizer ${candidate.state.model.step}, cursor ${candidate.state.cursor}, validation ${candidate.validation_after.loss}, test ${candidate.test_after.loss}, fp32 validation ${fp32_val.loss}, generated count ${fp32_gen.len()}\n")?
+    let trained32=v4_demo(8,true)
+    save_v4_model("text-v04-fp32.blmd",trained32.tokenizer,trained32.config,trained32.state)?
+    let .Some(loaded32)=load_v4_model("text-v04-fp32.blmd",trained32.config,trained32.state.corpus)? else {return}
+    let gen32=v3_generate32(loaded32.tokenizer,loaded32.config.model,loaded32.state.weights,"blue fox",8)
+    assert gen32==trained32.generated
+    let prompt=loaded32.tokenizer.encode("blue fox",false)
+    let .Some(kv)=KvSession.new(loaded32.config.model,loaded32.state.weights,64) else {return}
+    let .Some(kv_ids)=kv_generate(mut kv,prompt.view_of(),8) else {return}
+    assert kv_ids==gen32
+    std.sys.Stdio.write_out("v05 causal KV cache capacity ${kv.payload_bytes()} bytes; processed ${kv.len} tokens; matrix MACs ${kv.macs}\n")?
+    std.sys.Stdio.write_out("v04 FP32 trained weights ${trained32.config.model.base.parameters()*std.mem.size_of<f32>()} bytes, optimizer ${trained32.state.step}, cursor ${trained32.state.cursor}, validation ${trained32.validation.loss}, test ${trained32.test_set.loss}\n")?
+    assert kv.used_bytes()==kv.len*trained32.config.model.base.width*8
+    kv.reset()
+    assert kv.used_bytes()==0
+    let .Some(q8)=quant_model(loaded32.state.weights,8,0) else {return}
+    let q8bytes=quant_bytes(q8[0])
+    let .Some(q8embedding)=quant_restore(q8bytes.view_of()) else {return}
+    assert quant_bytes(q8embedding)==q8bytes
+    let q8report=q_metrics(text_examples(loaded32.tokenizer,synthetic_validation()),loaded32.state.weights,q8,loaded32.config.model)
+    let q8gen=quant_generate(loaded32.tokenizer,loaded32.config.model,q8,"blue fox",8)
+    let .Some(q4)=quant_model(loaded32.state.weights,4,8) else {return}
+    let q4report=q_metrics(text_examples(loaded32.tokenizer,v3_challenge_docs()),loaded32.state.weights,q4,loaded32.config.model)
+    std.sys.Stdio.write_out("v06 packed INT8 validation KL ${q8report.kl}, PPL ${q8report.ppl}, generated ${q8gen.len()}; packed INT4 group8 frozen challenge KL ${q4report.kl}, PPL ${q4report.ppl}\n")?
+    save_decoder("decoder.blmd",decoder.weights)?
+    let .Some(reloaded)=load_decoder("decoder.blmd")? else { return }
+    let regenerated=generate(reloaded,[2],5)
+    assert regenerated==decoder.generated
+    std.sys.Stdio.write_out("Adam: train ${a.train_before} -> ${a.train_after}, validation ${a.validation_after}, accuracy ${a.validation_accuracy}\n")?
+    std.sys.Stdio.write_out("Attention: train ${attn.train_before} -> ${attn.train_after}, validation ${attn.validation_after}, accuracy ${attn.validation_accuracy}\n")?
+    std.sys.Stdio.write_out("Decoder: train ${decoder.metrics.train_before} -> ${decoder.metrics.train_after}, validation ${decoder.metrics.validation_after}, accuracy ${decoder.metrics.validation_accuracy}\n")?
+    std.sys.Stdio.write_out("SGD: train ${s.train_before} -> ${s.train_after}, validation ${s.validation_after}, accuracy ${s.validation_accuracy}\n")?
+}
+
+priv fn valid_shape(rows:u64,cols:u64,count:u64) -> bool {
+    rows > 0 && cols > 0 && cols <= 1048576 && rows <= 1048576/cols && rows*cols == count
+}
+priv fn checked_tensor(rows:u64,cols:u64,data:[f64]) -> Option<Tensor> {
+    if !valid_shape(rows,cols,data.len()) { return .None }
+    for x in data {
+        if !x.is_finite() { return .None }
+    }
+    .Some(tensor(rows,cols,data))
+}
+priv fn checked_mm(a:Tensor,b:Tensor) -> Option<Tensor> {
+    if a.cols != b.rows || a.rows == 0 || b.cols == 0 || b.cols > 1048576 || a.rows > 1048576/b.cols { return .None }
+    .Some(matmul(a,b))
+}
+pub fn transposed(a:Tensor) -> Tensor {
+    let c=zeros(a.cols,a.rows)
+    for i in 0..a.rows {
+        for j in 0..a.cols {
+            c.data[j*a.rows+i]=a.data[i*a.cols+j]
+        }
+    }
+    c
+}
+pub fn causal_probs(a:Tensor) -> Tensor {
+    assert a.rows == a.cols
+    let p=zeros(a.rows,a.cols)
+    for i in 0..a.rows {
+        let peak=a.data[i*a.cols]
+        for j in 0..=i {
+            let x=a.data[i*a.cols+j]
+            if x > peak { peak=x }
+        }
+        let sum:f64=0.0
+        for j in 0..=i {
+            let val=(a.data[i*a.cols+j]-peak).exp()
+            p.data[i*a.cols+j]=val
+            sum+=val
+        }
+        for j in 0..=i {
+            p.data[i*a.cols+j] /= sum
+        }
+    }
+    p
+}
+pub fn Tape.transpose(mut t:Tape,a:u64) -> u64 {
+    let v=transposed(t.nodes[a].val)
+    t.push(move v,.Transpose,a,0,[])
+}
+pub fn Tape.causal(mut t:Tape,a:u64) -> u64 {
+    let p=causal_probs(t.nodes[a].val)
+    t.push(move p,.Causal,a,0,[])
+}
+pub fn attention_input(tokens:[u64]) -> Tensor {
+    let x=one_hot(tokens,4)
+    // Distinct deterministic positional encodings; fixed, not trainable.
+    for i in 0..x.rows {
+        for j in 0..x.cols {
+            x.data[i*x.cols+j] += 0.01*(i+1).to_f64()*(j+1).to_f64()
+        }
+    }
+    x
+}
+pub fn initial_weights() -> Vec<Tensor> {
+    let out:Vec<Tensor>=[]
+    for layer in 0..4u64 {
+        let weight=zeros(4,4)
+        for i in 0..16u64 {
+            let val=((i*7+layer*3)%17).to_f64()
+            weight.data[i]=(val-8.0)*0.04
+        }
+        out.push(move weight)
+    }
+    out
+}
+pub fn attention_forward(x:Tensor,w:Vec<Tensor>) -> Tensor {
+    let q=matmul(x,w[0])
+    let k=matmul(x,w[1])
+    let v=matmul(x,w[2])
+    let score=matmul(q,transposed(k))
+    for j in 0..score.data.len() {
+        score.data[j] *= 0.5
+    }
+    let attended=matmul(causal_probs(score),v)
+    matmul(plus(x,attended),w[3])
+}
+pub fn attention_loss(x:Tensor,w:Vec<Tensor>,labels:[u64]) -> f64 {
+    let z=attention_forward(x,w)
+    let s:f64=0.0
+    for i in 0..z.rows {
+        s += logsumexp(z,i)-z.data[i*z.cols+labels[i]]
+    }
+    s/z.rows.to_f64()
+}
+pub fn attention_graph(mut t:Tape,x:u64,weights:Vec<u64>) -> u64 {
+    let q=t.mm(x,weights[0])
+    let k=t.mm(x,weights[1])
+    let v=t.mm(x,weights[2])
+    let kt=t.transpose(k)
+    let scores=t.mm(q,kt)
+    let dims=t.nodes[scores].val.rows
+    let scale=zeros(dims,dims)
+    for i in 0..scale.data.len() { scale.data[i]=0.5 }
+    let scale_id=t.leaf(move scale)
+    let scaled=t.mul(scores,scale_id)
+    let probs=t.causal(scaled)
+    let context=t.mm(probs,v)
+    let residual=t.add(x,context)
+    t.mm(residual,weights[3])
+}
+priv fn clone_weights(weights:Vec<Tensor>) -> Vec<Tensor> {
+    let out:Vec<Tensor>=[]
+    for w in weights { out.push(copied(w)) }
+    out
+}
+test "causal softmax rows normalized and future masked independent of magnitude" {
+    let m=tensor(3,3,[0.0,1000.0,1000.0,1.0,2.0,1000.0,-1.0,0.0,2.0])
+    let p=causal_probs(m)
+    assert p.data[0] == 1.0 && p.data[1] == 0.0 && p.data[2] == 0.0 && p.data[5] == 0.0
+    assert near(p.data[3]+p.data[4],1.0,0.0000001)
+    assert near(p.data[6]+p.data[7]+p.data[8],1.0,0.0000001)
+    let t=Tape.new()
+    let id=t.leaf(copied(m))
+    let probs=t.causal(id)
+    let coef=t.leaf(tensor(3,3,[1.0,4.0,9.0,2.0,-1.0,4.0,7.0,-8.0,2.0]))
+    let weighted=t.mul(probs,coef)
+    let loss=t.sum(weighted)
+    t.backward(loss)
+    assert t.nodes[id].grad.data[1] == 0.0
+    assert t.nodes[id].grad.data[2] == 0.0
+    assert t.nodes[id].grad.data[5] == 0.0
+    assert t.nodes[id].grad.data[3].abs() > 0.01
+}
+test "tensor invalid shape, zero dimensions, length and overflowing dimensions rejected" {
+    assert checked_tensor(0,3,[]).is_none()
+    assert checked_tensor(2,2,[1.0]).is_none()
+    assert checked_tensor(18446744073709551615,2,[]).is_none()
+    assert checked_tensor(2,18446744073709551615,[]).is_none()
+    assert checked_mm(tensor(2,3,[1.0,2.0,3.0,4.0,5.0,6.0]),tensor(2,1,[1.0,2.0])).is_none()
+    assert checked_tensor(1,2,[1.0,2.0]).is_some()
+}
+test "attention does not read future token" {
+    let w=initial_weights()
+    let a=attention_forward(attention_input([0,1,2,3]),w)
+    let b=attention_forward(attention_input([0,1,3,0]),w)
+    for i in 0..8u64 {
+        assert near(a.data[i],b.data[i],0.000000001)
+    }
+    let differs:bool=false
+    for i in 8..16u64 {
+        if (a.data[i]-b.data[i]).abs() > 0.001 { differs=true }
+    }
+    assert differs
+}
+test "attention logits and all 64 gradients match independent forward centered differences" {
+    let w=initial_weights()
+    let x=attention_input([0,1,2,3])
+    let t=Tape.new()
+    let input=t.leaf(copied(x))
+    let ids:Vec<u64>=[]
+    for item in w { ids.push(t.leaf(copied(item))) }
+    let z=attention_graph(mut t,input,ids)
+    let expected=attention_forward(x,w)
+    for i in 0..expected.data.len() {
+        assert near(expected.data[i],t.nodes[z].val.data[i],0.0000000001)
+    }
+    let loss=t.nll(z,[1,2,3,0])
+    t.backward(loss)
+    let eps:f64=0.00001
+    let plus_w=clone_weights(w)
+    let minus_w=clone_weights(w)
+    for layer in 0..4u64 {
+        let grad_sum:f64=0.0
+        for j in 0..16u64 {
+            plus_w[layer].data[j]=w[layer].data[j]+eps
+            minus_w[layer].data[j]=w[layer].data[j]-eps
+            let numeric=(attention_loss(x,plus_w,[1,2,3,0])-attention_loss(x,minus_w,[1,2,3,0]))/(2.0*eps)
+            let auto=t.nodes[ids[layer]].grad.data[j]
+            assert near(numeric,auto,0.000001)
+            grad_sum+=auto.abs()
+            plus_w[layer].data[j]=w[layer].data[j]
+            minus_w[layer].data[j]=w[layer].data[j]
+        }
+        assert grad_sum > 0.000001
+    }
+}
+pub fn attention_accuracy(z:Tensor,labels:[u64]) -> f64 {
+    let correct:u64=0
+    for i in 0..z.rows {
+        let best:u64=0
+        for j in 1..z.cols {
+            if z.data[i*z.cols+j] > z.data[i*z.cols+best] { best=j }
+        }
+        if best == labels[i] { correct+=1 }
+    }
+    correct.to_f64()/z.rows.to_f64()
+}
+pub fn attention_demo(steps:u64) -> Report {
+    let w=initial_weights()
+    let opts:Vec<Adam>=[]
+    for i in 0..4u64 { opts.push(Adam.new(4,4)) }
+    let train=attention_input([0,1,2,3])
+    let train2=attention_input([1,2,3,0])
+    let train3=attention_input([3,0,1,2])
+    let val=attention_input([2,3,0,1])
+    let solo0=attention_input([0])
+    let solo1=attention_input([1])
+    let solo2=attention_input([2])
+    let solo3=attention_input([3])
+    let train_before=(attention_loss(train,w,[1,2,3,0])+attention_loss(train2,w,[2,3,0,1])+attention_loss(train3,w,[0,1,2,3]))/3.0
+    let validation_before=attention_loss(val,w,[3,0,1,2])
+    for step in 0..steps {
+        let t=Tape.new()
+        let mode=step%7
+        let x=t.leaf(if mode == 0 { copied(train) } else if mode == 1 { copied(train2) } else if mode == 2 { copied(train3) } else if mode == 3 { copied(solo0) } else if mode == 4 { copied(solo1) } else if mode == 5 { copied(solo2) } else { copied(solo3) })
+        let target:Vec<u64>=if mode == 0 { [1,2,3,0] } else if mode == 1 { [2,3,0,1] } else if mode == 2 { [0,1,2,3] } else if mode == 3 { [1] } else if mode == 4 { [2] } else if mode == 5 { [3] } else { [0] }
+        let ids:Vec<u64>=[]
+        for ww in w { ids.push(t.leaf(copied(ww))) }
+        let logits=attention_graph(mut t,x,ids)
+        let loss=t.nll(logits,move target)
+        t.backward(loss)
+        for j in 0..4u64 {
+            opts[j].update(mut w[j],t.nodes[ids[j]].grad,0.03)
+        }
+    }
+    Report { train_before, train_after:(attention_loss(train,w,[1,2,3,0])+attention_loss(train2,w,[2,3,0,1])+attention_loss(train3,w,[0,1,2,3]))/3.0, validation_before, validation_after:attention_loss(val,w,[3,0,1,2]), validation_accuracy:attention_accuracy(attention_forward(val,w),[3,0,1,2]) }
+}
+test "causal self-attention block training learns synthetic sequence and held-out rotation" {
+    let r=attention_demo(700)
+    assert near(r.train_before,1.4708476057889392,0.000001)
+    assert near(r.validation_before,1.4885682448185185,0.000001)
+    assert near(r.train_after,0.00028800361462977264,0.000001)
+    assert near(r.validation_after,0.0003517814927220808,0.000001)
+    assert r.validation_accuracy == 1.0
+}
+
+pub fn rms_scale(x:Tensor,row:u64) -> f64 {
+    let squares:f64=0.0
+    for j in 0..x.cols {
+        let a=x.data[row*x.cols+j]
+        squares += a*a
+    }
+    (squares/x.cols.to_f64()+0.00001).sqrt()
+}
+pub fn rms_norm(x:Tensor) -> Tensor {
+    let y=zeros(x.rows,x.cols)
+    for i in 0..x.rows {
+        let scale=rms_scale(x,i)
+        for j in 0..x.cols {
+            y.data[i*x.cols+j]=x.data[i*x.cols+j]/scale
+        }
+    }
+    y
+}
+pub fn Tape.rms(mut t:Tape,a:u64) -> u64 {
+    let output=rms_norm(t.nodes[a].val)
+    t.push(move output,.Rms,a,0,[])
+}
+pub fn transformer_weights() -> Vec<Tensor> {
+    let out:Vec<Tensor>=[]
+    for layer in 0..8u64 {
+        let p=zeros(4,4)
+        for i in 0..16u64 {
+            let v=(((i*7+layer*3+1)%19).to_f64()-9.0)*0.025
+            p.data[i]=if layer == 0 && i/4 == i%4 { v+0.5 } else { v }
+        }
+        out.push(move p)
+    }
+    out
+}
+pub fn positions(rows:u64,width:u64) -> Tensor {
+    let p=zeros(rows,width)
+    for i in 0..rows {
+        for j in 0..width {
+            p.data[i*width+j]=0.01*(i+1).to_f64()*(j+1).to_f64()
+        }
+    }
+    p
+}
+pub fn transformer_graph(mut t:Tape,x:u64,ids:Vec<u64>) -> u64 {
+    let embed=t.mm(x,ids[0])
+    let pos=t.leaf(positions(t.nodes[x].val.rows,4))
+    let h=t.add(embed,pos)
+    let n1=t.rms(h)
+    let q=t.mm(n1,ids[1])
+    let key=t.mm(n1,ids[2])
+    let v=t.mm(n1,ids[3])
+    let kt=t.transpose(key)
+    let raw=t.mm(q,kt)
+    let dims=t.nodes[raw].val.rows
+    let scale=zeros(dims,dims)
+    for i in 0..scale.data.len() { scale.data[i]=0.5 }
+    let c=t.leaf(move scale)
+    let scaled=t.mul(raw,c)
+    let p=t.causal(scaled)
+    let context=t.mm(p,v)
+    let projected=t.mm(context,ids[4])
+    let h1=t.add(h,projected)
+    let n2=t.rms(h1)
+    let ff=t.mm(n2,ids[5])
+    let activated=t.relu(ff)
+    let ff2=t.mm(activated,ids[6])
+    let h2=t.add(h1,ff2)
+    let n3=t.rms(h2)
+    t.mm(n3,ids[7])
+}
+pub fn transformer_forward(x:Tensor,w:Vec<Tensor>) -> Tensor {
+    let h=plus(matmul(x,w[0]),positions(x.rows,4))
+    let n1=rms_norm(h)
+    let q=matmul(n1,w[1])
+    let k=matmul(n1,w[2])
+    let v=matmul(n1,w[3])
+    let score=matmul(q,transposed(k))
+    for j in 0..score.data.len() { score.data[j] *= 0.5 }
+    let h1=plus(h,matmul(matmul(causal_probs(score),v),w[4]))
+    let n2=rms_norm(h1)
+    let h2=plus(h1,matmul(relu_tensor(matmul(n2,w[5])),w[6]))
+    matmul(rms_norm(h2),w[7])
+}
+pub fn transformer_loss(x:Tensor,w:Vec<Tensor>,labels:[u64]) -> f64 {
+    let z=transformer_forward(x,w)
+    let s:f64=0.0
+    for i in 0..z.rows {
+        s += logsumexp(z,i)-z.data[i*z.cols+labels[i]]
+    }
+    s/z.rows.to_f64()
+}
+pub fn generate(w:Vec<Tensor>,prompt:[u64],count:u64) -> Vec<u64> {
+    let tokens:Vec<u64>=[]
+    assert prompt.len()>0 && prompt.len()+count<=16
+    for token in prompt { tokens.push(token) }
+    for i in 0..count {
+        let x=one_hot(tokens.view_of(),4)
+        let z=transformer_forward(x,w)
+        let row=z.rows-1
+        let best:u64=0
+        for j in 1..z.cols {
+            if z.data[row*z.cols+j] > z.data[row*z.cols+best] { best=j }
+        }
+        tokens.push(best)
+    }
+    tokens
+}
+pub struct DecoderReport {
+    metrics:Report
+    generated:Vec<u64>
+    weights:Vec<Tensor>
+}
+pub fn transformer_demo(steps:u64) -> DecoderReport {
+    let w=transformer_weights()
+    let opts:Vec<Adam>=[]
+    for i in 0..8u64 { opts.push(Adam.new(4,4)) }
+    let train=one_hot([0,1,2,3],4)
+    let train2=one_hot([1,2,3,0],4)
+    let train3=one_hot([3,0,1,2],4)
+    let val=one_hot([2,3,0,1],4)
+    let solos:Vec<Tensor>=[]
+    for i in 0..4u64 { solos.push(one_hot([i],4)) }
+    let train_before=(transformer_loss(train,w,[1,2,3,0])+transformer_loss(train2,w,[2,3,0,1])+transformer_loss(train3,w,[0,1,2,3]))/3.0
+    let validation_before=transformer_loss(val,w,[3,0,1,2])
+    for step in 0..steps {
+        let t=Tape.new()
+        let mode=step%7
+        let x=t.leaf(if mode == 0 { copied(train) } else if mode == 1 { copied(train2) } else if mode == 2 { copied(train3) } else { copied(solos[mode-3]) })
+        let target:Vec<u64>=if mode == 0 { [1,2,3,0] } else if mode == 1 { [2,3,0,1] } else if mode == 2 { [0,1,2,3] } else { [(mode-2)%4] }
+        let ids:Vec<u64>=[]
+        for ww in w { ids.push(t.leaf(copied(ww))) }
+        let logits=transformer_graph(mut t,x,ids)
+        let loss=t.nll(logits,move target)
+        t.backward(loss)
+        for j in 0..8u64 {
+            opts[j].update(mut w[j],t.nodes[ids[j]].grad,0.02)
+        }
+    }
+    let metrics=Report { train_before, train_after:(transformer_loss(train,w,[1,2,3,0])+transformer_loss(train2,w,[2,3,0,1])+transformer_loss(train3,w,[0,1,2,3]))/3.0, validation_before, validation_after:transformer_loss(val,w,[3,0,1,2]), validation_accuracy:attention_accuracy(transformer_forward(val,w),[3,0,1,2]) }
+    let generated=generate(w,[2],5)
+    DecoderReport { metrics, generated:move generated, weights:move w }
+}
+test "decoder block direct logits and all 128 weights match finite differences" {
+    let w=transformer_weights()
+    let x=one_hot([0,1,2,3],4)
+    let t=Tape.new()
+    let input=t.leaf(copied(x))
+    let ids:Vec<u64>=[]
+    for item in w { ids.push(t.leaf(copied(item))) }
+    let z=transformer_graph(mut t,input,ids)
+    let expected=transformer_forward(x,w)
+    for i in 0..expected.data.len() {
+        assert near(expected.data[i],t.nodes[z].val.data[i],0.0000000001)
+    }
+    let loss=t.nll(z,[1,2,3,0])
+    t.backward(loss)
+    let eps:f64=0.00001
+    let plus_w=clone_weights(w)
+    let minus_w=clone_weights(w)
+    for layer in 0..8u64 {
+        let grad_sum:f64=0.0
+        for j in 0..16u64 {
+            plus_w[layer].data[j]=w[layer].data[j]+eps
+            minus_w[layer].data[j]=w[layer].data[j]-eps
+            let numeric=(transformer_loss(x,plus_w,[1,2,3,0])-transformer_loss(x,minus_w,[1,2,3,0]))/(2.0*eps)
+            let auto=t.nodes[ids[layer]].grad.data[j]
+            assert near(numeric,auto,0.00001)
+            grad_sum+=auto.abs()
+            plus_w[layer].data[j]=w[layer].data[j]
+            minus_w[layer].data[j]=w[layer].data[j]
+        }
+        assert grad_sum > 0.00000001
+    }
+}
+test "complete decoder block causal prefix isolation" {
+    let w=transformer_weights()
+    let a=transformer_forward(one_hot([0,1,2,3],4),w)
+    let b=transformer_forward(one_hot([0,1,3,0],4),w)
+    for i in 0..8u64 {
+        assert near(a.data[i],b.data[i],0.000000001)
+    }
+}
+test "decoder trains from scratch and generates its own next tokens" {
+    let r=transformer_demo(700)
+    assert near(r.metrics.train_before,1.5134789001221902,0.00001)
+    assert near(r.metrics.validation_before,1.500227640791044,0.00001)
+    assert near(r.metrics.train_after,0.0029062645898077686,0.0000001)
+    assert near(r.metrics.train_after,0.002906266310649192,0.0000001)
+    assert near(r.metrics.validation_after,0.003053097730538079,0.0000001)
+    assert near(r.metrics.validation_after,0.003053078391203787,0.0000001)
+    assert r.metrics.validation_accuracy == 1.0
+    assert r.generated.len() == 6
+    for j in 0..6u64 {
+        assert r.generated[j] == (j+2)%4
+    }
+}
+
+
+
+
+pub fn checkpoint(w:Vec<Tensor>) -> Vec<u8> {
+    assert w.len()==8
+    let bytes:Vec<u8>=[66,76,68,77,79,68,49,0]
+    for field in [1u64,4u64,4u64,1u64,8u64,128u64] {
+        bytes.push_u64_le(field)
+    }
+    for p in w {
+        assert p.rows==4 && p.cols==4
+        for item in p.data {
+            assert item.is_finite()
+            bytes.push_u64_le(item.to_bits())
+        }
+    }
+    let crc=std.hash.crc32c(bytes.view_of())
+    bytes.push_u64_le(crc.to_u64())
+    bytes
+}
+pub fn restore_checkpoint(bytes:[u8]) -> Option<Vec<Tensor>> {
+    if bytes.len()!=1088 { return .None }
+    let hdr:Vec<u8>=[66,76,68,77,79,68,49,0]
+    for i in 0..8u64 {
+        if bytes[i]!=hdr[i] { return .None }
+    }
+    let fields:Vec<u64>=[1,4,4,1,8,128]
+    for i in 0..6u64 {
+        if std.bytes.load_u64_le(bytes,8+8*i)!=fields[i] { return .None }
+    }
+    if std.hash.crc32c(bytes[0..1080]).to_u64()!=std.bytes.load_u64_le(bytes,1080) { return .None }
+    let w:Vec<Tensor>=[]
+    for layer in 0..8u64 {
+        let p=zeros(4,4)
+        for j in 0..16u64 {
+            let v=std.f64.from_bits(std.bytes.load_u64_le(bytes,56+128*layer+8*j))
+            if !v.is_finite() { return .None }
+            p.data[j]=v
+        }
+        w.push(move p)
+    }
+    .Some(move w)
+}
+pub fn save_decoder(path:str,w:Vec<Tensor>) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let bytes=checkpoint(w)
+    std.sys.Fs.write_atomic(path,bytes.view_of())?
+}
+pub fn load_decoder(path:str) -> Option<Vec<Tensor>> needs {std.sys.Fs} fails {std.sys.IoError} {
+    let bytes=std.sys.Fs.read(path)?
+    restore_checkpoint(bytes.view_of())
+}
+test "checkpoint bit exact training weights, logits and generation" {
+    let r=transformer_demo(700)
+    let bytes=checkpoint(r.weights)
+    let .Some(restored)=restore_checkpoint(bytes.view_of()) else {
+        assert false
+        return
+    }
+    for layer in 0..8u64 {
+        for j in 0..16u64 {
+            assert restored[layer].data[j].to_bits()==r.weights[layer].data[j].to_bits()
+        }
+    }
+    let x=one_hot([2,3,0,1],4)
+    let a=transformer_forward(x,r.weights)
+    let b=transformer_forward(x,restored)
+    for j in 0..16u64 {
+        assert a.data[j].to_bits()==b.data[j].to_bits()
+    }
+    let g=generate(restored,[2],5)
+    for j in 0..6u64 {
+        assert g[j]==(j+2)%4
+    }
+}
+test "checkpoint rejects corruption, truncation, version and shape tampering" {
+    let b=checkpoint(transformer_weights())
+    assert restore_checkpoint(b[0..100]).is_none()
+    b[0]=0
+    assert restore_checkpoint(b.view_of()).is_none()
+    b[0]=66
+    let old=b[100]
+    b[100]=if old==0 { 1 } else { 0 }
+    assert restore_checkpoint(b.view_of()).is_none()
+    b[100]=old
+    b[8]=2
+    assert restore_checkpoint(b.view_of()).is_none()
+    b[8]=1
+    b[16]=5
+    assert restore_checkpoint(b.view_of()).is_none()
+}
+@tag("native")
+ test "checkpoint saves and reloads in filesystem simulation" {
+    provide {std.sys.MemFs} {
+        let w=transformer_weights()
+        save_decoder("decoder.blmd",w)?
+        let .Some(b)=load_decoder("decoder.blmd")? else {
+            assert false
+            return
+        }
+        for j in 0..16u64 { assert near(w[0].data[j],b[0].data[j],0.0000000001) }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+test "gather rows matches one hot with repeated token and exact weights gradient" {
+    let w=tensor(3,2,[0.25,-0.5,0.125,0.75,-0.25,0.5]);let ids:Vec<u64>=[2,1,2,0]
+    let a=Tape.new();let ai=a.leaf(copied(w));let x=a.leaf(one_hot(ids.view_of(),3));let z=a.mm(x,ai);let loss=a.sum(z);a.backward(loss)
+    let b=Tape.new();let bi=b.leaf(copied(w));let y=b.gather_rows(bi,ids.view_of());let loss=b.sum(y);b.backward(loss)
+    for j in 0..a.nodes[z].val.data.len(){assert a.nodes[z].val.data[j].to_bits()==b.nodes[y].val.data[j].to_bits()}
+    for j in 0..w.data.len(){assert a.nodes[ai].grad.data[j].to_bits()==b.nodes[bi].grad.data[j].to_bits()}
+}

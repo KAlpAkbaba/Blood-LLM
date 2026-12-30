@@ -1,0 +1,41 @@
+namespace aktivra
+priv fn online_best(z:Tensor)->u64{let row=z.rows-1;let best=0u64;for j in 1..z.cols{if z.data[row*z.cols+j]>z.data[row*z.cols+best]{best=j}};best}
+priv fn online_full(pre:Vec<u64>,steps:u64,w:Vec<Tensor>,c:StableConfig)->(Vec<u64>,u64,u64,u64) needs {std.sys.Clock}{
+    let t=std.sys.Clock.now();let seq=pre.clone();let p0=std.sys.Clock.now();let z=stable_forward(seq.view_of(),w,c);let p1=std.sys.Clock.now();let next=online_best(z);seq.push(next);let a=std.sys.Clock.now()
+    for i in 1..steps{let z=stable_forward(seq.view_of(),w,c);seq.push(online_best(z))}
+    let b=std.sys.Clock.now();(move seq,a-t,b-a,p1-p0)
+}
+priv fn online_kv(pre:Vec<u64>,steps:u64,w:Vec<Tensor>,c:StableConfig)->(Vec<u64>,u64,u64,u64) needs {std.sys.Clock}{
+    let t=std.sys.Clock.now();let seq=pre.clone();let .Some(s)=StableKv.new(c,64) else{assert false;return ([],0,0,0)};let p0=std.sys.Clock.now();let .Some(z)=s.prefill(seq.view_of(),w) else{assert false;return ([],0,0,0)};let p1=std.sys.Clock.now();let next=online_best(z);seq.push(next);let a=std.sys.Clock.now()
+    for i in 1..steps{let .Some(z)=s.decode(next,w) else{assert false;return ([],0,0,0)};next=online_best(z);seq.push(next)}
+    let b=std.sys.Clock.now();(move seq,a-t,b-a,p1-p0)
+}
+priv fn memory_main() needs {Win,std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock} fails {std.sys.IoError}{
+    let args=std.os.args();assert args.len()==2 && (args[0]=="full" || args[0]=="kv" || args[0]=="verify") && (args[1]=="cold" || args[1]=="warm")
+    let mode=args[0];let cold=args[1]=="cold";let start=std.sys.Clock.now();let tok=full_byte_tokenizer();let c=scale1m_config();let train=text_examples(tok,prose_train_docs());let corpus=v3_corpus_id(train);let .Some(load)=stable_load("train-fp64.blmd",c,corpus)? else{assert false;return};let w=load.state.weights
+    let ready=std.sys.Clock.now();std.sys.Stdio.write_out("LOAD,${ready-start}\n")?;mem_report("ready")?
+    let labels:Vec<str>=["short","long"];let prompts:Vec<str>=["Sabah","The quiet morning light falls across the river."]
+    for ix in 0..2u64{let label=labels[ix];let pre=tok.encode(prompts[ix],false);let steps=if ix==0{12u64}else{8u64};let raw=std.sys.Fs.read_regular_bounded("$label-ids.bin",1024)?;let expect:Vec<u64>=[];for i in 0..raw.len()/8{expect.push(std.bytes.load_u64_le(raw.view_of(),i*8))};assert expect.len()==pre.len()+steps
+        if mode=="verify"{let .Some(s)=StableKv.new(c,64) else{assert false;return};let .Some(z)=s.prefill(pre.view_of(),w) else{assert false;return};let seq=pre.clone();let data:Vec<u8>=[];for x in z.data{data.push_u64_le(x.to_bits())};for j in 0..steps{let token=online_best(z);assert token==expect[seq.len()];seq.push(token);let .Some(q)=s.decode(token,w) else{assert false;return};z=move q;for x in z.data{data.push_u64_le(x.to_bits())}};let ref=std.sys.Fs.read_regular_bounded("$label-logits.bin",1000000)?;assert ref==data && seq==expect && s.live()==s.bytes();std.sys.Stdio.write_out("VERIFY,$label,${data.len()/8},${s.bytes()}\n")?;continue}
+        let trials=if cold{1u64}else{6u64};for trial in 0..trials{let (ids,ttft,decode,pp)=if mode=="kv"{online_kv(pre,steps,w,c)}else{online_full(pre,steps,w,c)};assert ids==expect;if cold||trial>0{std.sys.Stdio.write_out("ONLINE,$mode,$label,$trial,$cold,$ttft,$decode,${steps-1},${ids.len()},$pp\n")?}};mem_report(label)?
+    }
+}
+
+
+
+
+
+@repr(C)
+struct ProcessMemory {cb:u32,faults:u32,peak_ws:u64,ws:u64,peak_pp:u64,pp:u64,peak_np:u64,np:u64,page:u64,peak_page:u64,private_usage:u64}
+extern service Win {
+  fn current_process()->u64 = "GetCurrentProcess"
+  fn peak_memory(handle:u64,mut out:ProcessMemory,n:u32)->i32 = "K32GetProcessMemoryInfo"
+}
+priv fn mem_report(label:str) needs {Win,std.sys.Stdio} fails {std.sys.IoError} {
+  let mem=ProcessMemory{cb:80,faults:0,peak_ws:0,ws:0,peak_pp:0,pp:0,peak_np:0,np:0,page:0,peak_page:0,private_usage:0};assert Win.peak_memory(Win.current_process(),mut mem,80)!=0
+  std.sys.Stdio.write_out("MEMORY,$label,${mem.peak_ws},${mem.ws},${mem.peak_page},${mem.private_usage}\n")?
+}
+pub fn main() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock} fails {std.sys.IoError} {
+ provide {std.Unsafe}{provide {Win}{memory_main()?}}
+}
+

@@ -1,0 +1,17 @@
+namespace aktivra
+priv fn scale1m_fresh_docs()->Vec<str>{["A white scarf lay across the green chair.","Küçük saat kitapların yanında duruyordu.","The baker folded the paper bag twice.","Kedi açık mavi minderin üstüne oturdu.","A yellow lantern hung above the staircase.","Çocuk camdaki buğuyu eliyle sildi.","The empty basket stood under the table.","Rüzgar avludaki kuru yaprakları dağıttı."]}
+pub fn main() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock} fails {std.sys.IoError} {
+    let args=std.os.args();assert args.len()==1
+    let tok=full_byte_tokenizer();let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let train=text_examples(tok,prose_train_docs());let corpus=v3_corpus_id(train)
+    let .Some(initial)=stable_load("init-fp64.blmd",c,corpus)? else {assert false;return}
+    let .Some(trained)=stable_load("train-fp64.blmd",c,corpus)? else {assert false;return}
+    assert initial.state.step==0 && trained.state.step==32
+    let datasets:Vec<Vec<str>>=[prose_val_docs(),prose_test_docs(),prose_challenge_docs(),scale1m_fresh_docs()];let labels:Vec<str>=["val","test","challenge","fresh"]
+    let t0=std.sys.Clock.now()
+    for i in 0..4u64 {
+        if args[0]!="all" && args[0]!=labels[i] {continue}
+        let ex=text_examples(tok,datasets[i]);let m0=stable_metrics(ex,initial.state.weights,c);let m=stable_metrics(ex,trained.state.weights,c)
+        std.sys.Stdio.write_out("METRICS,${labels[i]},${m0.loss},${m0.correct},${m.loss},${m.correct},${m.total}\n")?
+    }
+    std.sys.Stdio.write_out("ELAPSED_NS,${std.sys.Clock.now()-t0}\n")?
+}

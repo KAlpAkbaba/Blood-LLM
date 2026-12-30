@@ -1,0 +1,159 @@
+namespace aktivra
+pub fn cast_weights32(w:Vec<Tensor>) -> Vec<Tensor32> {
+    let out:Vec<Tensor32>=[]
+    for p in w { out.push(tensor_f32(p)) }
+    out
+}
+pub fn zero32(rows:u64,cols:u64) -> Tensor32 {
+    Tensor32{rows,cols,data:Vec.filled<f32>(rows*cols,0.0)}
+}
+priv fn embed32(tokens:[u64],w:Tensor32,width:u64) -> Tensor32 {
+    let out=zero32(tokens.len(),width)
+    for i in 0..tokens.len() {
+        assert tokens[i]<w.rows
+        for j in 0..width {
+            let pos:f32=0.002*(i+1).to_f32()*(j+1).to_f32()
+            out.data[i*width+j]=w.data[tokens[i]*width+j]+pos
+        }
+    }
+    out
+}
+pub fn rms32(x:Tensor32) -> Tensor32 {
+    let out=zero32(x.rows,x.cols)
+    for i in 0..x.rows {
+        let sum:f32=0.0
+        for j in 0..x.cols {
+            let a=x.data[i*x.cols+j]
+            sum+=a*a
+        }
+        let denom=(sum/x.cols.to_f32()+0.00001).sqrt()
+        for j in 0..x.cols { out.data[i*x.cols+j]=x.data[i*x.cols+j]/denom }
+    }
+    out
+}
+pub fn add32(a:Tensor32,b:Tensor32) -> Tensor32 {
+    assert a.rows==b.rows && a.cols==b.cols
+    let out=zero32(a.rows,a.cols)
+    for i in 0..out.data.len() {out.data[i]=a.data[i]+b.data[i]}
+    out
+}
+pub fn relu32(x:Tensor32) -> Tensor32 {
+    let out=zero32(x.rows,x.cols)
+    for i in 0..out.data.len() {
+        out.data[i]=if x.data[i]>0.0 { x.data[i] } else { 0.0 }
+    }
+    out
+}
+pub fn trans32(x:Tensor32) -> Tensor32 {
+    let out=zero32(x.cols,x.rows)
+    for i in 0..x.rows {
+        for j in 0..x.cols { out.data[j*x.rows+i]=x.data[i*x.cols+j] }
+    }
+    out
+}
+pub fn slice32(a:Tensor32,start:u64,width:u64) -> Tensor32 {
+    assert start<=a.cols && width>0 && width<=a.cols-start
+    let out=zero32(a.rows,width)
+    for i in 0..a.rows {
+        for j in 0..width {out.data[i*width+j]=a.data[i*a.cols+start+j]}
+    }
+    out
+}
+pub fn masked_softmax32(score:Tensor32) -> Tensor32 {
+    assert score.rows==score.cols
+    let out=zero32(score.rows,score.cols)
+    for i in 0..score.rows {
+        let peak=score.data[i*score.cols]
+        for j in 1..=i {
+            let x=score.data[i*score.cols+j]
+            if x>peak { peak=x }
+        }
+        let den:f32=0.0
+        for j in 0..=i {
+            let v=(score.data[i*score.cols+j]-peak).exp()
+            out.data[i*score.cols+j]=v
+            den+=v
+        }
+        for j in 0..=i { out.data[i*score.cols+j]/=den }
+    }
+    out
+}
+pub fn multihead32(q:Tensor32,k:Tensor32,v:Tensor32,heads:u64) -> Tensor32 {
+    assert q.rows==k.rows && q.rows==v.rows && q.cols==k.cols && q.cols==v.cols && heads>0 && q.cols%heads==0
+    let dim=q.cols/heads
+    let factor:f32=1.0/dim.to_f32().sqrt()
+    let output=zero32(q.rows,q.cols)
+    for h in 0..heads {
+        let qs=slice32(q,h*dim,dim)
+        let ks=slice32(k,h*dim,dim)
+        let vs=slice32(v,h*dim,dim)
+        let score=mm32(qs,trans32(ks))
+        for j in 0..score.data.len() {score.data[j]*=factor}
+        let context=mm32(masked_softmax32(score),vs)
+        for i in 0..output.rows {
+            for j in 0..dim { output.data[i*output.cols+h*dim+j]=context.data[i*dim+j] }
+        }
+    }
+    output
+}
+pub fn v3_forward32(tokens:[u64],w:Vec<Tensor32>,c:V3Config) -> Tensor32 {
+    let h=embed32(tokens,w[0],c.base.width)
+    let n=rms32(h)
+    let q=mm32(n,w[1])
+    let k=mm32(n,w[2])
+    let v=mm32(n,w[3])
+    let h1=add32(h,mm32(multihead32(q,k,v,c.heads),w[4]))
+    let h2=add32(h1,mm32(relu32(mm32(rms32(h1),w[5])),w[6]))
+    mm32(rms32(h2),w[7])
+}
+pub fn v3_generate32(tok:ByteTokenizer,c:V3Config,w:Vec<Tensor32>,prompt:str,count:u64) -> Vec<u64> {
+    let ids=tok.encode(prompt,false)
+    assert ids.len()+count<=64
+    for i in 0..count {
+        let z=v3_forward32(ids.view_of(),w,c)
+        let row=z.rows-1
+        let best:u64=0
+        for j in 1..z.cols { if z.data[row*z.cols+j]>z.data[row*z.cols+best] { best=j } }
+        ids.push(best)
+        if best==1 {break}
+    }
+    ids
+}
+pub fn v3_metrics32(examples:Vec<TextExample>,w:Vec<Tensor32>,c:V3Config) -> TextMetrics {
+    let total:u64=0
+    let correct:u64=0
+    let sum:f64=0.0
+    for example in examples {
+        let z=v3_forward32(example.x.view_of(),w,c)
+        for i in 0..z.rows {
+            let best:u64=0
+            for j in 1..z.cols { if z.data[i*z.cols+j]>z.data[i*z.cols+best] { best=j } }
+            if best==example.y[i] {correct+=1}
+            let peak=z.data[i*z.cols+best]
+            let den:f32=0.0
+            for j in 0..z.cols {den+=(z.data[i*z.cols+j]-peak).exp()}
+            let loss=peak+den.ln()-z.data[i*z.cols+example.y[i]]
+            sum+=loss.to_f64()
+            total+=1
+        }
+    }
+    TextMetrics{loss:sum/total.to_f64(),correct,total}
+}
+test "v03 actual FP32 inference after eight FP64 optimizer steps matches PyTorch FP32" {
+    let r=v3_demo(8)
+    let w=cast_weights32(r.state.model.weights)
+    let prefix=r.tokenizer.encode("blue fox",false)
+    let z=v3_forward32(prefix.view_of(),w,r.config)
+    let fp64=v3_forward(prefix.view_of(),r.state.model.weights,r.config)
+    for i in 0..z.data.len() { assert (z.data[i].to_f64()-fp64.data[i]).abs()<0.00001 }
+    let expected:Vec<f64>=[-1.084915280342102,-0.21376311779022217,-1.2836251258850098,1.0549169778823853,-0.4984150826931,-0.4101162552833557,-0.6801150441169739,0.12379997968673706,0.6509141325950623,-0.5626199841499329,-0.3761995732784271,-0.09562534093856812,-0.6112130284309387,-0.03933463990688324,-1.0819100141525269,-0.43178027868270874,0.37377840280532837,0.10234421491622925,-0.41628608107566833,0.0942952036857605,0.6833142042160034,0.7078007459640503,0.5533331632614136,-0.9543951749801636,-0.4642519950866699,-0.8405162692070007]
+    for j in 0..z.cols { assert (z.data[(z.rows-1)*z.cols+j].to_f64()-expected[j]).abs()<0.00001 }
+    assert v3_generate32(r.tokenizer,r.config,w,"blue fox",8)==[0,6,14,22,9,3,10,17,24,3,20,4,1]
+    let val=v3_metrics32(text_examples(r.tokenizer,synthetic_validation()),w,r.config)
+    let heldout=v3_metrics32(text_examples(r.tokenizer,synthetic_test()),w,r.config)
+    assert (val.loss-2.397673487663269).abs()<0.00001 && val.correct==13 && val.total==32
+    assert (heldout.loss-2.652210235595703).abs()<0.00001 && heldout.correct==11 && heldout.total==35
+}
+
+
+

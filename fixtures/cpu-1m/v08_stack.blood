@@ -1,0 +1,313 @@
+namespace aktivra
+@derive(Copy)
+pub struct StackConfig {
+    vocab:u64
+    width:u64
+    hidden:u64
+    layers:u64
+    heads:u64
+    batch:u64
+    lr:f32
+}
+pub fn stack_default(vocab:u64) -> StackConfig {
+    StackConfig{vocab,width:12,hidden:24,layers:2,heads:2,batch:2,lr:0.02}
+}
+priv fn stack_valid(c:StackConfig) -> bool {
+    c.vocab>=4 && c.vocab<=259 && c.width>0 && c.width<=64 && c.hidden>0 && c.hidden<=128 && c.layers>0 && c.layers<=4 && c.heads>0 && c.heads<=4 && c.width%c.heads==0 && c.batch>0 && c.batch<=4 && c.lr.is_finite() && c.lr>0.0 && c.lr<=0.1
+}
+pub fn stack_params(c:StackConfig) -> u64 {
+    2*c.vocab*c.width+c.layers*(4*c.width*c.width+2*c.width*c.hidden)
+}
+priv fn stack_shape(c:StackConfig,l:u64) -> (u64,u64) {
+    if l==0 {(c.vocab,c.width)} else if l==6*c.layers+1 {(c.width,c.vocab)} else {
+        let offset=(l-1)%6
+        if offset==4 {(c.width,c.hidden)} else if offset==5 {(c.hidden,c.width)} else {(c.width,c.width)}
+    }
+}
+pub fn stack_weights(c:StackConfig) -> Vec<Tensor32> {
+    assert stack_valid(c)
+    let w:Vec<Tensor32>=[]
+    for l in 0..6*c.layers+2 {
+        let (rows,cols)=stack_shape(c,l)
+        let p=zero32(rows,cols)
+        for i in 0..p.data.len() {
+            let base=(((i*37+l*53+(i/7)*17)%101).to_f64()-50.0)*0.004
+            let extra:f64=if l==0 && (i/cols)%cols==i%cols {0.3} else {0.0}
+            p.data[i]=(base+extra).to_f32()
+        }
+        w.push(move p)
+    }
+    w
+}
+priv fn stack_graph(mut t:Tape32,x:u64,ids:Vec<u64>,c:StackConfig) -> u64 {
+    assert stack_valid(c) && ids.len()==6*c.layers+2
+    let embed=t.mm(x,ids[0])
+    let pos=zero32(t.nodes[x].val.rows,c.width)
+    for i in 0..pos.rows {for j in 0..pos.cols {pos.data[i*pos.cols+j]=0.002*(i+1).to_f32()*(j+1).to_f32()}}
+    let position=t.leaf(move pos)
+    let h=t.add(embed,position)
+    for layer in 0..c.layers {
+        let i=1+6*layer
+        let norm=t.rms(h)
+        let q=t.mm(norm,ids[i]);let k=t.mm(norm,ids[i+1]);let v=t.mm(norm,ids[i+2])
+        let z=graph_multihead32(mut t,q,k,v,c.heads)
+        let p=t.mm(z,ids[i+3])
+        let h1=t.add(h,p)
+        let n=t.rms(h1)
+        let ff=t.mm(n,ids[i+4]);let a=t.relu(ff);let ff2=t.mm(a,ids[i+5])
+        h=t.add(h1,ff2)
+    }
+    let n=t.rms(h)
+    t.mm(n,ids[6*c.layers+1])
+}
+pub fn stack_forward(tokens:[u64],w:Vec<Tensor32>,c:StackConfig) -> Tensor32 {
+    assert stack_valid(c) && tokens.len()>0 && tokens.len()<=64 && w.len()==6*c.layers+2
+    let h=zero32(tokens.len(),c.width)
+    for i in 0..tokens.len() {
+        assert tokens[i]<c.vocab
+        for j in 0..c.width {h.data[i*c.width+j]=w[0].data[tokens[i]*c.width+j]+0.002*(i+1).to_f32()*(j+1).to_f32()}
+    }
+    for l in 0..c.layers {
+        let i=1+6*l
+        let n=rms32(h)
+        let q=mm32(n,w[i]);let k=mm32(n,w[i+1]);let v=mm32(n,w[i+2])
+        let h1=add32(h,mm32(multihead32(q,k,v,c.heads),w[i+3]))
+        h=add32(h1,mm32(relu32(mm32(rms32(h1),w[i+4])),w[i+5]))
+    }
+    mm32(rms32(h),w[6*c.layers+1])
+}
+pub struct StackBatch {
+    loss:f32
+    grad:Vec<Tensor32>
+    targets:u64
+}
+pub fn stack_batch(c:StackConfig,w:Vec<Tensor32>,ex:Vec<TextExample>,idx:[u64]) -> StackBatch {
+    assert stack_valid(c) && idx.len()>0 && idx.len()<=4 && w.len()==6*c.layers+2
+    let total=0u64
+    for id in idx {assert id<ex.len();total+=ex[id].y.len()}
+    let g:Vec<Tensor32>=[]
+    for p in w {g.push(zero32(p.rows,p.cols))}
+    let loss:f32=0.0
+    for index in idx {
+        let sample=ex[index]
+        let t=Tape32.new()
+        let x=t.leaf(one_hot32(sample.x.view_of(),c.vocab))
+        let ids:Vec<u64>=[]
+        for p in w {ids.push(t.leaf(duplicate32(p)))}
+        let z=stack_graph(mut t,x,ids,c)
+        let labels=sample.y.clone()
+        let l=t.nll(z,move labels)
+        let frac=sample.y.len().to_f32()/total.to_f32()
+        loss+=frac*t.nodes[l].val.data[0]
+        t.backward(l)
+        for i in 0..w.len() {for j in 0..w[i].data.len() {g[i].data[j]+=frac*t.nodes[ids[i]].grad.data[j]}}
+    }
+    StackBatch{loss,grad:move g,targets:total}
+}
+pub struct StackState {
+    weights:Vec<Tensor32>
+    adam:Vec<Adam32>
+    step:u64
+    cursor:u64
+    corpus:u32
+}
+pub fn StackState.new(c:StackConfig,train:Vec<TextExample>) -> StackState {
+    assert stack_valid(c) && train.len()>0
+    let w=stack_weights(c)
+    let a:Vec<Adam32>=[]
+    for p in w {a.push(Adam32.new(p.rows,p.cols))}
+    StackState{weights:move w,adam:move a,step:0,cursor:0,corpus:v3_corpus_id(train)}
+}
+pub fn StackState.advance(mut s:StackState,c:StackConfig,train:Vec<TextExample>,steps:u64) {
+    assert stack_valid(c) && train.len()>0 && s.corpus==v3_corpus_id(train)
+    for i in 0..steps {
+        let ids:Vec<u64>=[]
+        for j in 0..c.batch {ids.push((s.cursor+j)%train.len())}
+        let batch=stack_batch(c,s.weights,train,ids.view_of())
+        for j in 0..s.weights.len() {s.adam[j].update(mut s.weights[j],batch.grad[j],c.lr)}
+        s.step+=1;s.cursor+=c.batch
+    }
+}
+pub fn stack_metrics(examples:Vec<TextExample>,w:Vec<Tensor32>,c:StackConfig) -> TextMetrics {
+    let total=0u64;let correct=0u64;let loss:f64=0.0
+    for ex in examples {
+        let z=stack_forward(ex.x.view_of(),w,c)
+        for i in 0..z.rows {
+            let best=0u64
+            for j in 1..z.cols {if z.data[i*z.cols+j]>z.data[i*z.cols+best] {best=j}}
+            if best==ex.y[i] {correct+=1}
+            loss+=(lse32(z,i)-z.data[i*z.cols+ex.y[i]]).to_f64()
+            total+=1
+        }
+    }
+    TextMetrics{loss:loss/total.to_f64(),correct,total}
+}
+pub fn stack_generate(tok:ByteTokenizer,c:StackConfig,w:Vec<Tensor32>,prompt:str,steps:u64) -> Vec<u64> {
+    let ids=tok.encode(prompt,false)
+    assert ids.len()+steps<=64
+    for i in 0..steps {
+        let z=stack_forward(ids.view_of(),w,c)
+        let row=z.rows-1
+        let best=0u64
+        for j in 1..z.cols {if z.data[row*z.cols+j]>z.data[row*z.cols+best] {best=j}}
+        ids.push(best)
+        if best==1 {break}
+    }
+    ids
+}
+pub struct StackRestored {
+    config:StackConfig
+    tokenizer:ByteTokenizer
+    state:StackState
+}
+pub fn stack_checkpoint(tok:ByteTokenizer,c:StackConfig,s:StackState) -> Vec<u8> {
+    assert stack_valid(c) && s.cursor==s.step*c.batch && tok.vocab()==c.vocab && s.weights.len()==6*c.layers+2 && s.adam.len()==s.weights.len()
+    let bytes:Vec<u8>=[66,76,68,86,48,56,70,0]
+    for f in [8u64,32u64,c.vocab,c.width,c.hidden,c.layers,c.heads,c.batch,c.lr.to_bits().to_u64(),s.step,s.cursor,s.corpus.to_u64(),tok.symbols.len(),stack_params(c)] {bytes.push_u64_le(f)}
+    bytes.push_bytes(tok.symbols.view_of())
+    for i in 0..s.weights.len() {
+        let p=s.weights[i];let a=s.adam[i]
+        for j in 0..p.data.len() {
+            assert p.data[j].is_finite() && a.m.data[j].is_finite() && a.v.data[j].is_finite() && a.v.data[j]>=0.0
+            bytes.push_u32_le(p.data[j].to_bits());bytes.push_u32_le(a.m.data[j].to_bits());bytes.push_u32_le(a.v.data[j].to_bits())
+        }
+        bytes.push_u32_le(a.b1.to_bits());bytes.push_u32_le(a.b2.to_bits())
+    }
+    bytes.push_u64_le(std.hash.crc32c(bytes.view_of()).to_u64())
+    bytes
+}
+pub fn stack_restore(data:[u8],c:StackConfig,corpus:u32) -> Option<StackRestored> {
+    if !stack_valid(c) || data.len()<128 || data.len()>4000000 {return .None}
+    let magic:Vec<u8>=[66,76,68,86,48,56,70,0]
+    for i in 0..8u64 {if data[i]!=magic[i] {return .None}}
+    let expected:Vec<u64>=[8,32,c.vocab,c.width,c.hidden,c.layers,c.heads,c.batch,c.lr.to_bits().to_u64()]
+    for i in 0..expected.len() {if std.bytes.load_u64_le(data,8+8*i)!=expected[i] {return .None}}
+    let step=std.bytes.load_u64_le(data,80);let cursor=std.bytes.load_u64_le(data,88)
+    let count=std.bytes.load_u64_le(data,104);let n=std.bytes.load_u64_le(data,112)
+    if step>1000000000 || cursor!=step*c.batch || std.bytes.load_u64_le(data,96)!=corpus.to_u64() || count!=c.vocab-3 || n!=stack_params(c) {return .None}
+    let len=120+count+12*n+8*(6*c.layers+2)+8
+    if data.len()!=len || std.hash.crc32c(data[0..len-8]).to_u64()!=std.bytes.load_u64_le(data,len-8) {return .None}
+    let symbols:Vec<u8>=[]
+    let lookup=Vec.filled<u64>(256,2)
+    for i in 0..count {
+        let byte=data[120+i]
+        if i>0 && byte<=data[120+i-1] {return .None}
+        symbols.push(byte);lookup[byte.to_u64()]=i+3
+    }
+    let tok=ByteTokenizer{symbols:move symbols,lookup:move lookup}
+    let w=stack_weights(c);let a:Vec<Adam32>=[]
+    for p in w {a.push(Adam32.new(p.rows,p.cols))}
+    let at=120+count
+    for i in 0..w.len() {
+        for j in 0..w[i].data.len() {
+            let p=std.f32.from_bits(std.bytes.load_u32_le(data,at))
+            let m=std.f32.from_bits(std.bytes.load_u32_le(data,at+4));let v=std.f32.from_bits(std.bytes.load_u32_le(data,at+8));at+=12
+            if !p.is_finite() || !m.is_finite() || !v.is_finite() || v<0.0 {return .None}
+            w[i].data[j]=p;a[i].m.data[j]=m;a[i].v.data[j]=v
+        }
+        let b1=std.f32.from_bits(std.bytes.load_u32_le(data,at));let b2=std.f32.from_bits(std.bytes.load_u32_le(data,at+4));at+=8
+        if !b1.is_finite() || !b2.is_finite() || b1<0.0 || b1>1.0 || b2<0.0 || b2>1.0 {return .None}
+        a[i].b1=b1;a[i].b2=b2
+    }
+    .Some(StackRestored{config:c,tokenizer:move tok,state:StackState{weights:move w,adam:move a,step,cursor,corpus}})
+}
+priv fn stack_save(path:str,tok:ByteTokenizer,c:StackConfig,s:StackState) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let data=stack_checkpoint(tok,c,s)
+    std.sys.Fs.write_atomic(path,data.view_of())?
+}
+priv fn stack_load(path:str,c:StackConfig,corpus:u32) -> Option<StackRestored> needs {std.sys.Fs} fails {std.sys.IoError} {
+    let data=std.sys.Fs.read_regular_bounded(path,4000000)?
+    stack_restore(data.view_of(),c,corpus)
+}
+priv fn stack_direct_loss(c:StackConfig,w:Vec<Tensor32>,ex:TextExample) -> f32 {
+    let z=stack_forward(ex.x.view_of(),w,c)
+    let sum:f32=0.0
+    for i in 0..z.rows {sum+=lse32(z,i)-z.data[i*z.cols+ex.y[i]]}
+    sum/z.rows.to_f32()
+}
+test "v08 one-layer exact regression and two-layer causal heads" {
+    let tok=byte_tokenizer(synthetic_train())
+    let old=v3_config(tok.vocab())
+    let c=StackConfig{vocab:old.base.vocab,width:old.base.width,hidden:old.base.hidden,layers:1,heads:old.heads,batch:2,lr:0.02}
+    let w=stack_weights(c)
+    let a=stack_forward([0,2,3],w,c)
+    let b=v3_forward32([0,2,3],cast_weights32(text_weights(old.base)),old)
+    for i in 0..a.data.len() {assert a.data[i].to_bits()==b.data[i].to_bits()}
+    let c2=stack_default(tok.vocab());let w2=stack_weights(c2)
+    assert w2.len()==14 && stack_params(c2)==2928
+    let x=stack_forward([0,2,3],w2,c2);let y=stack_forward([0,2,4],w2,c2)
+    for i in 0..2*c2.vocab {assert (x.data[i]-y.data[i]).abs()<0.000001}
+    let c3=StackConfig{vocab:c2.vocab,width:12,hidden:24,layers:3,heads:3,batch:1,lr:0.02}
+    let y=stack_forward([0,2,3],stack_weights(c3),c3)
+    assert y.rows==3 && y.cols==c3.vocab
+}
+test "v08 two-layer FP32 backprop every matrix numerical gradient" {
+    let tok=byte_tokenizer(synthetic_train());let c=stack_default(tok.vocab());let w=stack_weights(c)
+    let ex=text_examples(tok,["red cat sits."])
+    let g=stack_batch(c,w,ex,[0])
+    assert g.grad.len()==14 && g.targets==14
+    assert (g.loss-stack_direct_loss(c,w,ex[0])).abs()<0.00001
+    let eps:f32=0.002
+    for i in 0..w.len() {
+        let j=w[i].data.len()/2
+        let old=w[i].data[j]
+        w[i].data[j]=old+eps;let plus=stack_direct_loss(c,w,ex[0])
+        w[i].data[j]=old-eps;let minus=stack_direct_loss(c,w,ex[0])
+        w[i].data[j]=old
+        assert ((plus-minus)/(2.0*eps)-g.grad[i].data[j]).abs()<0.002
+    }
+}
+test "v08 checkpoint exact resume and architecture rejection" {
+    let tok=byte_tokenizer(synthetic_train());let c=stack_default(tok.vocab());let train=text_examples(tok,synthetic_train())
+    let a=StackState.new(c,train);a.advance(c,train,2)
+    let b=StackState.new(c,train);b.advance(c,train,1)
+    let bytes=stack_checkpoint(tok,c,b)
+    assert bytes.len()==35399
+    let .Some(s)=stack_restore(bytes.view_of(),c,b.corpus) else {assert false;return}
+    s.state.advance(c,train,1)
+    assert stack_checkpoint(tok,c,a)==stack_checkpoint(s.tokenizer,c,s.state)
+    let wrong=StackConfig{vocab:c.vocab,width:c.width,hidden:c.hidden,layers:1,heads:2,batch:2,lr:c.lr}
+    assert stack_restore(bytes.view_of(),wrong,b.corpus).is_none() && stack_restore(bytes[0..bytes.len()-1],c,b.corpus).is_none()
+    bytes[200]=if bytes[200]==0 {1} else {0}
+    assert stack_restore(bytes.view_of(),c,b.corpus).is_none()
+}
+priv fn legacy_v08_proof() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env} fails {std.sys.IoError} {
+    let tok=byte_tokenizer(synthetic_train());let c=stack_default(tok.vocab());let train=text_examples(tok,synthetic_train())
+    let a=StackState.new(c,train)
+    stack_save("init-v08.blmd",tok,c,a)?
+    let initial_grad=stack_batch(c,a.weights,train,[0,1])
+    let gradbytes:Vec<u8>=[]
+    gradbytes.push_u64_le(initial_grad.targets)
+    gradbytes.push_u32_le(initial_grad.loss.to_bits())
+    for grad in initial_grad.grad {for v in grad.data {gradbytes.push_u32_le(v.to_bits())}}
+    std.sys.Fs.write_atomic("initial-grad.bin",gradbytes.view_of())?
+    a.advance(c,train,8)
+    stack_save("train-v08.blmd",tok,c,a)?
+    let .Some(loaded)=stack_load("train-v08.blmd",c,a.corpus)? else {assert false;return}
+    assert stack_checkpoint(tok,c,a)==stack_checkpoint(loaded.tokenizer,c,loaded.state)
+    let b=StackState.new(c,train);b.advance(c,train,4)
+    stack_save("mid-v08.blmd",tok,c,b)?
+    let .Some(resumed)=stack_load("mid-v08.blmd",c,b.corpus)? else {assert false;return}
+    resumed.state.advance(c,train,4)
+    assert stack_checkpoint(tok,c,a)==stack_checkpoint(resumed.tokenizer,c,resumed.state)
+    stack_save("resume-v08.blmd",tok,c,resumed.state)?
+    let ids=stack_generate(tok,c,a.weights,"blue fox",8)
+    let output:Vec<u8>=[]
+    for id in ids {output.push_u64_le(id)}
+    std.sys.Fs.write_atomic("generated-ids.bin",output.view_of())?
+    let prefix=tok.encode("blue fox",false)
+    let z=stack_forward(prefix.view_of(),a.weights,c)
+    let logits:Vec<u8>=[]
+    for value in z.data {logits.push_u32_le(value.to_bits())}
+    std.sys.Fs.write_atomic("prompt-logits.bin",logits.view_of())?
+    let sets:Vec<Vec<str>>=[synthetic_train(),synthetic_validation(),synthetic_test(),v3_challenge_docs()]
+    let names:Vec<str>=["train","validation","test","challenge"]
+    for i in 0..sets.len() {
+        let m=stack_metrics(text_examples(tok,sets[i]),a.weights,c)
+        std.sys.Stdio.write_out("METRICS,${names[i]},${m.loss},${m.correct},${m.total}\n")?
+    }
+    std.sys.Stdio.write_out("STACK,${c.layers},${c.heads},${c.width},${stack_params(c)},${a.step},${ids.len()},${stack_checkpoint(tok,c,a).len()}\n")?
+}
+
+
+
