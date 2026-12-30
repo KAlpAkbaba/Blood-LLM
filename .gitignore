@@ -1,0 +1,16 @@
+# Local output only
+build/
+runs/
+.cache/
+cache*/
+__pycache__/
+*.exe
+*.dll
+*.pdb
+*.obj
+*.lib
+*.blmd
+*.bin
+*.log
+*.pyc
+.env

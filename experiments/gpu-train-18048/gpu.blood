@@ -1,0 +1,472 @@
+namespace aktivra
+@repr(C)
+struct ProcessMemory {
+  cb:u32
+  faults:u32
+  peak_ws:u64
+  ws:u64
+  peak_pp:u64
+  pp:u64
+  peak_np:u64
+  np:u64
+  page:u64
+  peak_page:u64
+}
+extern service Win {
+  fn load(path:std.ffi.CStr)->u64 = "LoadLibraryA"
+  fn proc(handle:u64,name:std.ffi.CStr)->u64 = "GetProcAddress"
+  fn unload(handle:u64)->i32 = "FreeLibrary"
+  fn ticks(mut out:i64)->i32 = "QueryPerformanceCounter"
+  fn freq(mut out:i64)->i32 = "QueryPerformanceFrequency"
+  fn current_process()->u64 = "GetCurrentProcess"
+  fn peak_memory(handle:u64,mut out:ProcessMemory,n:u32)->i32 = "K32GetProcessMemoryInfo"
+}
+extern service Cuda {
+  @indirect fn init(fp:u64,flags:u32)->i32
+  @indirect fn driver_version(fp:u64,mut out:i32)->i32
+  @indirect fn device_get(fp:u64,mut out:i32,ordinal:i32)->i32
+  @indirect fn context_create(fp:u64,mut ctx:u64,flags:u32,dev:i32)->i32
+  @indirect fn context_destroy(fp:u64,ctx:u64)->i32
+  @indirect fn alloc(fp:u64,mut ptr:u64,n:u64)->i32
+  @indirect fn free(fp:u64,ptr:u64)->i32
+  @indirect fn h2d_float(fp:u64,dst:u64,@ptr src:[f32],n:u64)->i32
+  @indirect fn h2d_args(fp:u64,dst:u64,@ptr src:[u64],n:u64)->i32
+  @indirect fn d2h_float(fp:u64,@ptr mut dst:[f32],src:u64,n:u64)->i32
+  @indirect fn module_load(fp:u64,mut m:u64,ptx:std.ffi.CStr)->i32
+  @indirect fn module_unload(fp:u64,m:u64)->i32
+  @indirect fn module_global(fp:u64,mut d:u64,mut bytes:u64,m:u64,name:std.ffi.CStr)->i32
+  @indirect fn module_func(fp:u64,mut f:u64,m:u64,name:std.ffi.CStr)->i32
+  @indirect fn launch(fp:u64,f:u64,gx:u32,gy:u32,gz:u32,bx:u32,by:u32,bz:u32,shared:u32,stream:u64,kernel_params:u64,extra:u64)->i32
+  @indirect fn ev_create(fp:u64,mut ev:u64,flags:u32)->i32
+  @indirect fn ev_record(fp:u64,ev:u64,stream:u64)->i32
+  @indirect fn ev_sync(fp:u64,ev:u64)->i32
+  @indirect fn ev_elapsed(fp:u64,mut ms:f32,start:u64,end:u64)->i32
+  @indirect fn ev_destroy(fp:u64,ev:u64)->i32
+  @indirect fn mem_info(fp:u64,mut free:u64,mut total:u64)->i32
+  @indirect fn sync(fp:u64)->i32
+}
+fn gpu_ptx()->std.ffi.CStr { c".version 7.0\n.target sm_70\n.address_size 64\n.visible .global .align 8 .u64 args[6];\n// Every entry operates on resident device pointers supplied in args.\n// Args[0..2] = input(s)/output, [3..5] shape.\n.visible .entry embed() {\n .reg .pred %p;\n .reg .b32 %i,%t,%b,%r,%j,%m,%w,%total,%id,%wi,%r1,%j1;\n .reg .b64 %a,%bb,%c,%m64,%w64,%oo,%oi,%ow,%pa,%pb,%pc,%id64;\n .reg .f32 %rf,%jf,%pos,%val;\n mov.u32 %t,%tid.x; mov.u32 %b,%ctaid.x; mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24]; ld.global.u64 %w64,[args+32];\n cvt.u32.u64 %m,%m64; cvt.u32.u64 %w,%w64;\n mul.lo.u32 %total,%m,%w; setp.ge.u32 %p,%i,%total; @%p bra ED;\n div.u32 %r,%i,%w; rem.u32 %j,%i,%w;\n ld.global.u64 %a,[args]; ld.global.u64 %bb,[args+8]; ld.global.u64 %c,[args+16];\n mul.wide.u32 %oi,%r,8; add.u64 %pa,%a,%oi; ld.global.u64 %id64,[%pa]; cvt.u32.u64 %id,%id64;\n mul.lo.u32 %wi,%id,%w; add.u32 %wi,%wi,%j;\n mul.wide.u32 %ow,%wi,4; add.u64 %pb,%bb,%ow; ld.global.f32 %val,[%pb];\n add.u32 %r1,%r,1; add.u32 %j1,%j,1;\n cvt.rn.f32.u32 %rf,%r1; cvt.rn.f32.u32 %jf,%j1;\n mul.rn.f32 %pos,%rf,0f3B03126F; mul.rn.f32 %pos,%pos,%jf; add.rn.f32 %val,%val,%pos;\n mul.wide.u32 %oo,%i,4; add.u64 %pc,%c,%oo; st.global.f32 [%pc],%val;\nED: ret;\n}\n.visible .entry rms() {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%w,%j,%base,%idx;\n .reg .b64 %a,%c,%m64,%w64,%off,%pa,%pc;\n .reg .f32 %val,%prod,%sum,%wf,%den;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;\n setp.ge.u32 %p,%i,%m;@%p bra RD;\n ld.global.u64 %a,[args];ld.global.u64 %c,[args+16];\n mul.lo.u32 %base,%i,%w;mov.u32 %j,0;mov.f32 %sum,0f00000000;\nRL:\n add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pa,%a,%off;\n ld.global.f32 %val,[%pa];mul.rn.f32 %prod,%val,%val;add.rn.f32 %sum,%sum,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%w;@%q bra RL;\n cvt.rn.f32.u32 %wf,%w;div.rn.f32 %den,%sum,%wf;\n add.rn.f32 %den,%den,0f3727C5AC;sqrt.rn.f32 %den,%den;mov.u32 %j,0;\nRO:\n add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pa,%a,%off;add.u64 %pc,%c,%off;\n ld.global.f32 %val,[%pa];div.rn.f32 %val,%val,%den;st.global.f32 [%pc],%val;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%w;@%q bra RO;\nRD:ret;\n}\n.visible .entry mm() {\n  .reg .pred %p,%q;\n  .reg .b32 %i,%t,%b,%r,%col,%k,%m,%n,%inner,%total,%ia,%ib;\n  .reg .b64 %a,%bb,%c,%m64,%k64,%n64,%oa,%ob,%oc,%pa,%pb,%pc;\n  .reg .f32 %x,%y,%z,%prod;\n  mov.u32 %t,%tid.x;\n  mov.u32 %b,%ctaid.x;\n  mad.lo.u32 %i,%b,64,%t;\n  ld.global.u64 %m64,[args+24];\n  ld.global.u64 %k64,[args+32];\n  ld.global.u64 %n64,[args+40];\n  cvt.u32.u64 %m,%m64;\n  cvt.u32.u64 %inner,%k64;\n  cvt.u32.u64 %n,%n64;\n  mul.lo.u32 %total,%m,%n;\n  setp.ge.u32 %p,%i,%total;\n  @%p bra MD;\n  div.u32 %r,%i,%n;\n  rem.u32 %col,%i,%n;\n  ld.global.u64 %a,[args];\n  ld.global.u64 %bb,[args+8];\n  ld.global.u64 %c,[args+16];\n  mov.f32 %z,0f00000000;\n  mov.u32 %k,0;\nML:\n  mul.lo.u32 %ia,%r,%inner;\n  add.u32 %ia,%ia,%k;\n  mul.lo.u32 %ib,%k,%n;\n  add.u32 %ib,%ib,%col;\n  mul.wide.u32 %oa,%ia,4;\n  mul.wide.u32 %ob,%ib,4;\n  add.u64 %pa,%a,%oa;\n  add.u64 %pb,%bb,%ob;\n  ld.global.f32 %x,[%pa];\n  ld.global.f32 %y,[%pb];\n  mul.rn.f32 %prod,%x,%y;\n  add.rn.f32 %z,%z,%prod;\n  add.u32 %k,%k,1;\n  setp.lt.u32 %q,%k,%inner;\n  @%q bra ML;\n  mul.wide.u32 %oc,%i,4;\n  add.u64 %pc,%c,%oc;\n  st.global.f32 [%pc],%z;\nMD:\n  ret;\n}\n\n// score(head,row,col) = sum_j Q[row,head*dim+j]*K[col,head*dim+j] / sqrt(dim)\n.visible .entry score() {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%w,%hcount,%dim,%rsq,%total,%head,%rest,%row,%col,%j,%base,%qa,%kb;\n .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f32 %x,%y,%z,%prod,%df,%factor;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];ld.global.u64 %h64,[args+40];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;\n mul.lo.u32 %rsq,%m,%m;mul.lo.u32 %total,%rsq,%hcount;setp.ge.u32 %p,%i,%total;@%p bra SD;\n div.u32 %head,%i,%rsq;rem.u32 %rest,%i,%rsq;div.u32 %row,%rest,%m;rem.u32 %col,%rest,%m;\n div.u32 %dim,%w,%hcount;mul.lo.u32 %base,%head,%dim;\n ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];\n mov.f32 %z,0f00000000;mov.u32 %j,0;\nSL:\n mul.lo.u32 %qa,%row,%w;add.u32 %qa,%qa,%base;add.u32 %qa,%qa,%j;\n mul.lo.u32 %kb,%col,%w;add.u32 %kb,%kb,%base;add.u32 %kb,%kb,%j;\n mul.wide.u32 %oa,%qa,4;mul.wide.u32 %ob,%kb,4;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f32 %x,[%pa];ld.global.f32 %y,[%pb];mul.rn.f32 %prod,%x,%y;add.rn.f32 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%dim;@%q bra SL;\n cvt.rn.f32.u32 %df,%dim;sqrt.rn.f32 %df,%df;div.rn.f32 %factor,0f3F800000,%df;\n mul.rn.f32 %z,%z,%factor;\n mul.wide.u32 %oc,%i,4;add.u64 %pc,%c,%oc;st.global.f32 [%pc],%z;\nSD:ret;\n}\n// Causal masked stable softmax per head,row. exp(x) = ex2(x*log2(e)).\n.visible .entry softmax() {\n .reg .pred %p,%q,%mask;\n .reg .b32 %i,%t,%b,%m,%hcount,%total,%row,%base,%j,%idx;\n .reg .b64 %a,%c,%m64,%h64,%off,%pa,%pc;\n .reg .f32 %peak,%val,%sum,%e;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %h64,[args+32];cvt.u32.u64 %m,%m64;cvt.u32.u64 %hcount,%h64;\n mul.lo.u32 %total,%m,%hcount;setp.ge.u32 %p,%i,%total;@%p bra XD;\n rem.u32 %row,%i,%m;mul.lo.u32 %base,%i,%m;\n ld.global.u64 %a,[args];ld.global.u64 %c,[args+16];mul.wide.u32 %off,%base,4;add.u64 %pa,%a,%off;ld.global.f32 %peak,[%pa];\n mov.u32 %j,0;\nXP:\n add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pa,%a,%off;ld.global.f32 %val,[%pa];\n max.f32 %peak,%peak,%val;add.u32 %j,%j,1;setp.le.u32 %q,%j,%row;@%q bra XP;\n mov.u32 %j,0;mov.f32 %sum,0f00000000;\nXE:\n add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pa,%a,%off;add.u64 %pc,%c,%off;\n ld.global.f32 %val,[%pa];sub.rn.f32 %val,%val,%peak;mul.rn.f32 %val,%val,0f3FB8AA3B;ex2.approx.f32 %e,%val;\n st.global.f32 [%pc],%e;add.rn.f32 %sum,%sum,%e;add.u32 %j,%j,1;setp.le.u32 %q,%j,%row;@%q bra XE;\n mov.u32 %j,0;\nXN:\n add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pc,%c,%off;\n setp.gt.u32 %mask,%j,%row;@%mask bra XZ;\n ld.global.f32 %val,[%pc];div.rn.f32 %val,%val,%sum;bra XW;\nXZ:mov.f32 %val,0f00000000;\nXW:st.global.f32 [%pc],%val;add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra XN;\nXD:ret;\n}\n// context(row,col) = sum_j probability(head,row,j)*V[j,col]\n.visible .entry context() {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%w,%hcount,%total,%dim,%row,%col,%head,%j,%base,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f32 %x,%y,%z,%prod;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];ld.global.u64 %h64,[args+40];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;\n mul.lo.u32 %total,%m,%w;setp.ge.u32 %p,%i,%total;@%p bra CD;\n div.u32 %row,%i,%w;rem.u32 %col,%i,%w;div.u32 %dim,%w,%hcount;div.u32 %head,%col,%dim;\n mul.lo.u32 %base,%head,%m;add.u32 %base,%base,%row;mul.lo.u32 %base,%base,%m;\n ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];mov.u32 %j,0;mov.f32 %z,0f00000000;\nCL:\n add.u32 %ia,%base,%j;mul.lo.u32 %ib,%j,%w;add.u32 %ib,%ib,%col;\n mul.wide.u32 %oa,%ia,4;mul.wide.u32 %ob,%ib,4;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f32 %x,[%pa];ld.global.f32 %y,[%pb];mul.rn.f32 %prod,%x,%y;add.rn.f32 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra CL;\n mul.wide.u32 %oc,%i,4;add.u64 %pc,%c,%oc;st.global.f32 [%pc],%z;\nCD:ret;\n}\n.visible .entry residual() {\n .reg .pred %p;\n .reg .b32 %i,%t,%b,%total;\n .reg .b64 %a,%bb,%c,%n64,%off,%pa,%pb,%pc;\n .reg .f32 %x,%y;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %n64,[args+24];cvt.u32.u64 %total,%n64;setp.ge.u32 %p,%i,%total;@%p bra AD;\n ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];mul.wide.u32 %off,%i,4;\n add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;add.u64 %pc,%c,%off;ld.global.f32 %x,[%pa];ld.global.f32 %y,[%pb];\n add.rn.f32 %x,%x,%y;st.global.f32 [%pc],%x;\nAD:ret;\n}\n.visible .entry relu() {\n .reg .pred %p;\n .reg .b32 %i,%t,%b,%total;\n .reg .b64 %a,%c,%n64,%off,%pa,%pc;\n .reg .f32 %x;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %n64,[args+24];cvt.u32.u64 %total,%n64;setp.ge.u32 %p,%i,%total;@%p bra LD;\n ld.global.u64 %a,[args];ld.global.u64 %c,[args+16];mul.wide.u32 %off,%i,4;\n add.u64 %pa,%a,%off;add.u64 %pc,%c,%off;ld.global.f32 %x,[%pa];max.f32 %x,%x,0f00000000;st.global.f32 [%pc],%x;\nLD:ret;\n}\n.visible .entry score_grad() {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%w,%hcount,%dim,%rsq,%total,%head,%rest,%row,%col,%j,%base,%qa,%kb;\n .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f32 %x,%y,%z,%prod,%df,%factor;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];ld.global.u64 %h64,[args+40];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;\n mul.lo.u32 %rsq,%m,%m;mul.lo.u32 %total,%rsq,%hcount;setp.ge.u32 %p,%i,%total;@%p bra SD;\n div.u32 %head,%i,%rsq;rem.u32 %rest,%i,%rsq;div.u32 %row,%rest,%m;rem.u32 %col,%rest,%m;\n div.u32 %dim,%w,%hcount;mul.lo.u32 %base,%head,%dim;\n ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];\n mov.f32 %z,0f00000000;mov.u32 %j,0;\nSL:\n mul.lo.u32 %qa,%row,%w;add.u32 %qa,%qa,%base;add.u32 %qa,%qa,%j;\n mul.lo.u32 %kb,%col,%w;add.u32 %kb,%kb,%base;add.u32 %kb,%kb,%j;\n mul.wide.u32 %oa,%qa,4;mul.wide.u32 %ob,%kb,4;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f32 %x,[%pa];ld.global.f32 %y,[%pb];mul.rn.f32 %prod,%x,%y;add.rn.f32 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%dim;@%q bra SL;\n \n \n mul.wide.u32 %oc,%i,4;add.u64 %pc,%c,%oc;st.global.f32 [%pc],%z;\nSD:ret;\n}\n.visible .entry context_transpose() {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%w,%hcount,%total,%dim,%row,%col,%head,%j,%base,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f32 %x,%y,%z,%prod;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];ld.global.u64 %h64,[args+40];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;\n mul.lo.u32 %total,%m,%w;setp.ge.u32 %p,%i,%total;@%p bra CD;\n div.u32 %row,%i,%w;rem.u32 %col,%i,%w;div.u32 %dim,%w,%hcount;div.u32 %head,%col,%dim;\n mul.lo.u32 %base,%head,%m;mul.lo.u32 %base,%base,%m;add.u32 %base,%base,%row;\n ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];mov.u32 %j,0;mov.f32 %z,0f00000000;\nCL:\n mul.lo.u32 %ia,%j,%m;add.u32 %ia,%ia,%base;mul.lo.u32 %ib,%j,%w;add.u32 %ib,%ib,%col;\n mul.wide.u32 %oa,%ia,4;mul.wide.u32 %ob,%ib,4;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f32 %x,[%pa];ld.global.f32 %y,[%pb];mul.rn.f32 %prod,%x,%y;add.rn.f32 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra CL;\n mul.wide.u32 %oc,%i,4;add.u64 %pc,%c,%oc;st.global.f32 [%pc],%z;\nCD:ret;\n}\n\n// gA = gC times B transpose, one thread per A element.\n.visible .entry grad_input() {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%k,%n,%total,%row,%col,%j,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%k64,%n64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f32 %x,%y,%z,%prod;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %k64,[args+32];ld.global.u64 %n64,[args+40];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %k,%k64;cvt.u32.u64 %n,%n64;\n mul.lo.u32 %total,%m,%k;setp.ge.u32 %p,%i,%total;@%p bra GD;\n div.u32 %row,%i,%k;rem.u32 %col,%i,%k;\n ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];\n mov.f32 %z,0f00000000;mov.u32 %j,0;\n GL:\n mul.lo.u32 %ia,%row,%n;add.u32 %ia,%ia,%j;mul.lo.u32 %ib,%col,%n;add.u32 %ib,%ib,%j;\n mul.wide.u32 %oa,%ia,4;mul.wide.u32 %ob,%ib,4;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f32 %x,[%pa];ld.global.f32 %y,[%pb];mul.rn.f32 %prod,%x,%y;add.rn.f32 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%n;@%q bra GL;\n mul.wide.u32 %oc,%i,4;add.u64 %pc,%c,%oc;st.global.f32 [%pc],%z;\n GD:ret;\n}\n// gW += A transpose times gC, one thread per weight: deterministic batch accumulation.\n.visible .entry grad_weight() {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%k,%n,%total,%row,%col,%j,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%k64,%n64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f32 %x,%y,%z,%prod,%old;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %k64,[args+32];ld.global.u64 %n64,[args+40];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %k,%k64;cvt.u32.u64 %n,%n64;\n mul.lo.u32 %total,%k,%n;setp.ge.u32 %p,%i,%total;@%p bra WD;\n div.u32 %row,%i,%n;rem.u32 %col,%i,%n;\n ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];\n mov.f32 %z,0f00000000;mov.u32 %j,0;\n WL:\n mul.lo.u32 %ia,%j,%k;add.u32 %ia,%ia,%row;mul.lo.u32 %ib,%j,%n;add.u32 %ib,%ib,%col;\n mul.wide.u32 %oa,%ia,4;mul.wide.u32 %ob,%ib,4;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f32 %x,[%pa];ld.global.f32 %y,[%pb];mul.rn.f32 %prod,%x,%y;add.rn.f32 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra WL;\n mul.wide.u32 %oc,%i,4;add.u64 %pc,%c,%oc;ld.global.f32 %old,[%pc];add.rn.f32 %z,%z,%old;st.global.f32 [%pc],%z;\n WD:ret;\n}\n.visible .entry rms_back() {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%w,%j,%base,%idx;\n .reg .b64 %a,%bb,%c,%m64,%w64,%off,%pa,%pb,%pc;\n .reg .f32 %x,%g,%prod,%sum,%dot,%wf,%den,%den3,%coef,%v,%z;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;\n setp.ge.u32 %p,%i,%m;@%p bra RD;\n ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];\n mul.lo.u32 %base,%i,%w;mov.u32 %j,0;mov.f32 %sum,0f00000000;mov.f32 %dot,0f00000000;\n RL:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;\n ld.global.f32 %x,[%pa];ld.global.f32 %g,[%pb];mul.rn.f32 %prod,%x,%x;add.rn.f32 %sum,%sum,%prod;\n mul.rn.f32 %prod,%x,%g;add.rn.f32 %dot,%dot,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%w;@%q bra RL;\n cvt.rn.f32.u32 %wf,%w;div.rn.f32 %den,%sum,%wf;add.rn.f32 %den,%den,0f3727C5AC;sqrt.rn.f32 %den,%den;\n mul.rn.f32 %den3,%den,%den;mul.rn.f32 %den3,%den3,%den;mul.rn.f32 %den3,%den3,%wf;div.rn.f32 %coef,%dot,%den3;\n mov.u32 %j,0;\n RO:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;add.u64 %pc,%c,%off;\n ld.global.f32 %x,[%pa];ld.global.f32 %g,[%pb];div.rn.f32 %v,%g,%den;mul.rn.f32 %prod,%x,%coef;sub.rn.f32 %z,%v,%prod;\n st.global.f32 [%pc],%z;add.u32 %j,%j,1;setp.lt.u32 %q,%j,%w;@%q bra RO;\n RD:ret;\n}\n.visible .entry relu_back() {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%n;\n .reg .b64 %a,%bb,%c,%n64,%off,%pa,%pb,%pc;\n .reg .f32 %x,%g,%z;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %n64,[args+24];cvt.u32.u64 %n,%n64;setp.ge.u32 %p,%i,%n;@%p bra D;\n ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];mul.wide.u32 %off,%i,4;\n add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;add.u64 %pc,%c,%off;ld.global.f32 %x,[%pa];ld.global.f32 %g,[%pb];\n setp.gt.f32 %q,%x,0f00000000;selp.f32 %z,%g,0f00000000,%q;st.global.f32 [%pc],%z;\n D:ret;\n}\n// Softmax Jacobian vector product, scaled backward through QK score normalization.\n.visible .entry score_back() {\n .reg .pred %p,%q,%mask;\n .reg .b32 %i,%t,%b,%m,%heads,%dim,%total,%row,%base,%j,%idx;\n .reg .b64 %a,%bb,%c,%m64,%h64,%d64,%off,%pa,%pb,%pc;\n .reg .f32 %prob,%g,%prod,%dot,%df,%factor,%z;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %h64,[args+32];ld.global.u64 %d64,[args+40];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %heads,%h64;cvt.u32.u64 %dim,%d64;\n mul.lo.u32 %total,%m,%heads;setp.ge.u32 %p,%i,%total;@%p bra D;\n rem.u32 %row,%i,%m;mul.lo.u32 %base,%i,%m;ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];\n mov.u32 %j,0;mov.f32 %dot,0f00000000;\n P:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;\n ld.global.f32 %prob,[%pa];ld.global.f32 %g,[%pb];mul.rn.f32 %prod,%prob,%g;add.rn.f32 %dot,%dot,%prod;\n add.u32 %j,%j,1;setp.le.u32 %q,%j,%row;@%q bra P;\n cvt.rn.f32.u32 %df,%dim;sqrt.rn.f32 %df,%df;div.rn.f32 %factor,0f3F800000,%df;mov.u32 %j,0;\n N:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pa,%a,%off;add.u64 %pb,%bb,%off;add.u64 %pc,%c,%off;\n setp.gt.u32 %mask,%j,%row;@%mask bra Z;\n ld.global.f32 %prob,[%pa];ld.global.f32 %g,[%pb];sub.rn.f32 %z,%g,%dot;mul.rn.f32 %z,%z,%prob;mul.rn.f32 %z,%z,%factor;bra W;\n Z:mov.f32 %z,0f00000000;\n W:st.global.f32 [%pc],%z;add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra N;\n D:ret;\n}\n// embedding gradients: each token/id/column has unique thread, sum matching input positions.\n.visible .entry embed_back() {\n .reg .pred %p,%q,%match;\n .reg .b32 %i,%t,%b,%m,%w,%voc,%total,%id,%col,%j,%idx,%tok;\n .reg .b64 %a,%bb,%c,%m64,%w64,%v64,%off,%pa,%pb,%pc,%tok64;\n .reg .f32 %z,%g,%old;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %w64,[args+32];ld.global.u64 %v64,[args+40];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %voc,%v64;\n mul.lo.u32 %total,%voc,%w;setp.ge.u32 %p,%i,%total;@%p bra D;\n div.u32 %id,%i,%w;rem.u32 %col,%i,%w;\n ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];\n mov.u32 %j,0;mov.f32 %z,0f00000000;\n L:mul.wide.u32 %off,%j,8;add.u64 %pa,%a,%off;ld.global.u64 %tok64,[%pa];cvt.u32.u64 %tok,%tok64;\n setp.ne.u32 %match,%tok,%id;@%match bra S;\n mul.lo.u32 %idx,%j,%w;add.u32 %idx,%idx,%col;mul.wide.u32 %off,%idx,4;add.u64 %pb,%bb,%off;ld.global.f32 %g,[%pb];add.rn.f32 %z,%z,%g;\n S:add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra L;\n mul.wide.u32 %off,%i,4;add.u64 %pc,%c,%off;ld.global.f32 %old,[%pc];add.rn.f32 %z,%z,%old;st.global.f32 [%pc],%z;\n D:ret;\n}\n// Cross-entropy gradient over global batch token count; row losses appended after M*V gradient entries.\n.visible .entry ce_grad() {\n .reg .pred %p,%q,%match;\n .reg .b32 %i,%t,%b,%m,%v,%total,%base,%j,%idx,%label,%lossidx;\n .reg .b64 %a,%bb,%c,%m64,%v64,%tot64,%off,%pa,%pb,%pc,%label64;\n .reg .f32 %peak,%val,%sum,%e,%den,%g,%one,%loss,%target;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %m64,[args+24];ld.global.u64 %v64,[args+32];ld.global.u64 %tot64,[args+40];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %v,%v64;cvt.u32.u64 %total,%tot64;\n setp.ge.u32 %p,%i,%m;@%p bra D;\n ld.global.u64 %a,[args];ld.global.u64 %bb,[args+8];ld.global.u64 %c,[args+16];\n mul.lo.u32 %base,%i,%v;mul.wide.u32 %off,%base,4;add.u64 %pa,%a,%off;ld.global.f32 %peak,[%pa];\n mul.wide.u32 %off,%i,8;add.u64 %pb,%bb,%off;ld.global.u64 %label64,[%pb];cvt.u32.u64 %label,%label64;\n mov.u32 %j,0;\n P:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pa,%a,%off;ld.global.f32 %val,[%pa];max.f32 %peak,%peak,%val;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%v;@%q bra P;\n mov.u32 %j,0;mov.f32 %sum,0f00000000;\n E:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pa,%a,%off;add.u64 %pc,%c,%off;\n ld.global.f32 %val,[%pa];sub.rn.f32 %val,%val,%peak;mul.rn.f32 %val,%val,0f3FB8AA3B;ex2.approx.f32 %e,%val;\n add.rn.f32 %sum,%sum,%e;st.global.f32 [%pc],%e;add.u32 %j,%j,1;setp.lt.u32 %q,%j,%v;@%q bra E;\n cvt.rn.f32.u32 %den,%total;mov.u32 %j,0;\n N:add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,4;add.u64 %pc,%c,%off;ld.global.f32 %e,[%pc];\n div.rn.f32 %g,%e,%sum;setp.eq.u32 %match,%j,%label;selp.f32 %one,0f3F800000,0f00000000,%match;\n sub.rn.f32 %g,%g,%one;div.rn.f32 %g,%g,%den;st.global.f32 [%pc],%g;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%v;@%q bra N;\n add.u32 %idx,%base,%label;mul.wide.u32 %off,%idx,4;add.u64 %pa,%a,%off;ld.global.f32 %target,[%pa];\n lg2.approx.f32 %loss,%sum;mul.rn.f32 %loss,%loss,0f3F317218;add.rn.f32 %loss,%loss,%peak;sub.rn.f32 %loss,%loss,%target;div.rn.f32 %loss,%loss,%den;\n mul.lo.u32 %lossidx,%m,%v;add.u32 %lossidx,%lossidx,%i;mul.wide.u32 %off,%lossidx,4;add.u64 %pc,%c,%off;st.global.f32 [%pc],%loss;\n D:ret;\n}\n.visible .entry sum_accum() {\n .reg .pred %p,%q;\n .reg .b32 %i,%n,%j;\n .reg .b64 %a,%c,%n64,%off,%pa;\n .reg .f32 %x,%z,%old;\n mov.u32 %i,%tid.x;setp.ne.u32 %p,%i,0;@%p bra D;\n ld.global.u64 %a,[args];ld.global.u64 %c,[args+16];ld.global.u64 %n64,[args+24];cvt.u32.u64 %n,%n64;\n mov.u32 %j,0;mov.f32 %z,0f00000000;\n L:mul.wide.u32 %off,%j,4;add.u64 %pa,%a,%off;ld.global.f32 %x,[%pa];add.rn.f32 %z,%z,%x;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%n;@%q bra L;\n ld.global.f32 %old,[%c];add.rn.f32 %z,%z,%old;st.global.f32 [%c],%z;\n D:ret;\n}\n.visible .entry zero() {\n .reg .pred %p;\n .reg .b32 %i,%t,%b,%n;\n .reg .b64 %a,%n64,%off,%pa;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %n64,[args+24];cvt.u32.u64 %n,%n64;setp.ge.u32 %p,%i,%n;@%p bra D;\n ld.global.u64 %a,[args];mul.wide.u32 %off,%i,4;add.u64 %pa,%a,%off;st.global.u32 [%pa],0;\n D:ret;\n}\n.visible .entry adam_bias() {\n .reg .pred %p;\n .reg .b32 %i;\n .reg .b64 %a;\n .reg .f32 %x,%y;\n mov.u32 %i,%tid.x;setp.ne.u32 %p,%i,0;@%p bra D;\n ld.global.u64 %a,[args];ld.global.f32 %x,[%a];ld.global.f32 %y,[%a+4];\n mul.rn.f32 %x,%x,0f3F666666;mul.rn.f32 %y,%y,0f3F7FBE77;\n st.global.f32 [%a],%x;st.global.f32 [%a+4],%y;\n D:ret;\n}\n.visible .entry adam_update() {\n .reg .pred %p;\n .reg .b32 %i,%t,%b,%n;\n .reg .b64 %a,%gg,%m,%v,%bias,%n64,%off,%pa,%pg,%pm,%pv;\n .reg .f32 %x,%g,%mm,%vv,%b1,%b2,%p1,%p2,%mc,%vc,%den,%delta;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.global.u64 %n64,[args+40];cvt.u32.u64 %n,%n64;setp.ge.u32 %p,%i,%n;@%p bra D;\n ld.global.u64 %a,[args];ld.global.u64 %gg,[args+8];ld.global.u64 %m,[args+16];ld.global.u64 %v,[args+24];ld.global.u64 %bias,[args+32];\n mul.wide.u32 %off,%i,4;add.u64 %pa,%a,%off;add.u64 %pg,%gg,%off;add.u64 %pm,%m,%off;add.u64 %pv,%v,%off;\n ld.global.f32 %x,[%pa];ld.global.f32 %g,[%pg];ld.global.f32 %mm,[%pm];ld.global.f32 %vv,[%pv];ld.global.f32 %b1,[%bias];ld.global.f32 %b2,[%bias+4];\n mul.rn.f32 %p1,%mm,0f3F666666;mul.rn.f32 %p2,%g,0f3DCCCCCD;add.rn.f32 %mm,%p1,%p2;\n mul.rn.f32 %p1,%vv,0f3F7FBE77;mul.rn.f32 %p2,%g,0f3A83126F;mul.rn.f32 %p2,%p2,%g;add.rn.f32 %vv,%p1,%p2;\n st.global.f32 [%pm],%mm;st.global.f32 [%pv],%vv;\n sub.rn.f32 %p1,0f3F800000,%b1;sub.rn.f32 %p2,0f3F800000,%b2;div.rn.f32 %mc,%mm,%p1;div.rn.f32 %vc,%vv,%p2;\n sqrt.rn.f32 %den,%vc;add.rn.f32 %den,%den,0f322BCC77;\n mul.rn.f32 %delta,%mc,0f3CA3D70A;div.rn.f32 %delta,%delta,%den;sub.rn.f32 %x,%x,%delta;st.global.f32 [%pa],%x;\n D:ret;\n}\n" }
+@derive(Show)
+struct Bad { op:str, rc:i32 }
+fn ck(rc:i32,op:str) fails {Bad} { if rc!=0 { fail Bad {op:op.clone(),rc} } }
+fn fp(d:u64,name:std.ffi.CStr)->u64 needs {Win} fails {Bad} {
+  let f=Win.proc(d,name)
+  if f==0 { fail Bad {op:"missing CUDA symbol",rc:-1} }
+  f
+}
+fn ticks()->i64 needs {Win} fails {Bad} {
+  let v:i64=0
+  if Win.ticks(mut v)==0 {fail Bad {op:"QPC",rc:-1}}
+  v
+}
+struct GpuSession {
+  dll:u64
+  args:u64
+  fun:Vec<u64>
+  arena:u64
+  token_ptr:u64
+  resident:Vec<u64>
+  start:u64
+  end:u64
+  h2d:u64
+  d2h:u64
+  launch:u64
+  ev_record:u64
+  ev_sync:u64
+  ev_elapsed:u64
+  sync:u64
+}
+struct GpuStats {
+  h2d_ticks:i64
+  d2h_ticks:i64
+  event_ms:f64
+  calls:u64
+  uploaded:u64
+  downloaded:u64
+}
+fn empty_stats()->GpuStats { GpuStats{h2d_ticks:0,d2h_ticks:0,event_ms:0.0,calls:0,uploaded:0,downloaded:0} }
+fn valid_gpu_seq(tokens:[u64],v:u64)->bool {
+  if tokens.len()==0 || tokens.len()>32 || v!=26 {return false}
+  for id in tokens {if id>=v {return false}}
+  true
+}
+test "GPU resident shape guards before dispatch" {
+  assert valid_gpu_seq([0,25,1],26)
+  assert !valid_gpu_seq([],26)
+  assert !valid_gpu_seq([26],26)
+  assert !valid_gpu_seq([1],25)
+  assert !valid_gpu_seq(Vec.filled<u64>(33,1),26)
+}
+fn launch_op(s:GpuSession,mut st:GpuStats,f:u64,params:[u64],threads:u64) needs {Win,Cuda} fails {Bad} {
+  if params.len()!=6 || threads==0 || threads>32768 {fail Bad{op:"dispatch shape bound",rc:-11}}
+  let t0=ticks()?
+  ck(Cuda.h2d_args(s.h2d,s.args,params,48),"H2D launch metadata")?
+  ck(Cuda.sync(s.sync),"metadata sync")?
+  let t1=ticks()?
+  st.h2d_ticks+=t1-t0
+  st.uploaded+=48
+  ck(Cuda.ev_record(s.ev_record,s.start,0),"event start")?
+  ck(Cuda.launch(s.launch,f,((threads+63)/64).to_u32(),1,1,64,1,1,0,0,0,0),"GPU resident dispatch")?
+  ck(Cuda.ev_record(s.ev_record,s.end,0),"event end")?
+  ck(Cuda.ev_sync(s.ev_sync,s.end),"event sync")?
+  let ms:f32=0.0
+  ck(Cuda.ev_elapsed(s.ev_elapsed,mut ms,s.start,s.end),"elapsed")?
+  st.event_ms+=ms.to_f64()
+  st.calls+=1
+}
+fn ptr(s:GpuSession,index:u64)->u64 { s.arena+index*16384 }
+fn gpu_forward_device(s:GpuSession,mut st:GpuStats,tokens:[u64],c:StackConfig)->u64 needs {Win,Cuda} fails {Bad} {
+  if !valid_gpu_seq(tokens,c.vocab) || c.width!=32 || c.hidden!=64 || c.heads!=4 || c.layers!=2 {fail Bad{op:"scale model shape",rc:-10}}
+  let m=tokens.len()
+  let d=c.width
+  let h=c.hidden
+  let v=c.vocab
+  let heads=c.heads
+  let start=ticks()?
+  ck(Cuda.h2d_args(s.h2d,s.token_ptr,tokens,m*8),"H2D token ids")?
+  ck(Cuda.sync(s.sync),"token sync")?
+  let token_end=ticks()?
+  st.h2d_ticks+=token_end-start
+  st.uploaded+=m*8
+  launch_op(s,mut st,s.fun[0],[s.token_ptr,s.resident[0],ptr(s,0),m,d,v],m*d)?
+  for l in 0..2u64 {
+    let b=1+14*l
+    let w=1+6*l
+    launch_op(s,mut st,s.fun[1],[ptr(s,b-1),0,ptr(s,b),m,d,0],m)?
+    launch_op(s,mut st,s.fun[2],[ptr(s,b),s.resident[w],ptr(s,b+1),m,d,d],m*d)?
+    launch_op(s,mut st,s.fun[2],[ptr(s,b),s.resident[w+1],ptr(s,b+2),m,d,d],m*d)?
+    launch_op(s,mut st,s.fun[2],[ptr(s,b),s.resident[w+2],ptr(s,b+3),m,d,d],m*d)?
+    launch_op(s,mut st,s.fun[3],[ptr(s,b+1),ptr(s,b+2),ptr(s,b+4),m,d,heads],heads*m*m)?
+    launch_op(s,mut st,s.fun[4],[ptr(s,b+4),0,ptr(s,b+5),m,heads,0],heads*m)?
+    launch_op(s,mut st,s.fun[5],[ptr(s,b+5),ptr(s,b+3),ptr(s,b+6),m,d,heads],m*d)?
+    launch_op(s,mut st,s.fun[2],[ptr(s,b+6),s.resident[w+3],ptr(s,b+7),m,d,d],m*d)?
+    launch_op(s,mut st,s.fun[6],[ptr(s,b-1),ptr(s,b+7),ptr(s,b+8),m*d,0,0],m*d)?
+    launch_op(s,mut st,s.fun[1],[ptr(s,b+8),0,ptr(s,b+9),m,d,0],m)?
+    launch_op(s,mut st,s.fun[2],[ptr(s,b+9),s.resident[w+4],ptr(s,b+10),m,d,h],m*h)?
+    launch_op(s,mut st,s.fun[7],[ptr(s,b+10),0,ptr(s,b+11),m*h,0,0],m*h)?
+    launch_op(s,mut st,s.fun[2],[ptr(s,b+11),s.resident[w+5],ptr(s,b+12),m,h,d],m*d)?
+    launch_op(s,mut st,s.fun[6],[ptr(s,b+8),ptr(s,b+12),ptr(s,b+13),m*d,0,0],m*d)?
+  }
+  launch_op(s,mut st,s.fun[1],[ptr(s,28),0,ptr(s,29),m,d,0],m)?
+  launch_op(s,mut st,s.fun[2],[ptr(s,29),s.resident[13],ptr(s,30),m,d,v],m*v)?
+  ptr(s,30)
+}
+fn gpu_forward(s:GpuSession,mut st:GpuStats,tokens:[u64],c:StackConfig)->Tensor32 needs {Win,Cuda} fails {Bad} {
+  let output_ptr=gpu_forward_device(s,mut st,tokens,c)?
+  let m=tokens.len()
+  let v=c.vocab
+  let output=zero32(m,v)
+  let t0=ticks()?
+  ck(Cuda.d2h_float(s.d2h,mut output.data,output_ptr,m*v*4),"D2H final logits")?
+  let t1=ticks()?
+  st.d2h_ticks+=t1-t0
+  st.downloaded+=m*v*4
+  output
+}
+fn gradptr(s:GpuSession,base:u64,i:u64)->u64 {base+s.resident[i]-s.resident[0]}
+fn gp(s:GpuSession,i:u64)->u64 {ptr(s,i)}
+fn back(s:GpuSession,mut st:GpuStats,gr:u64,target:u64,rows:u64,total:u64) needs {Win,Cuda} fails {Bad} {
+  let m=rows
+  let d:u64=32
+  let h:u64=64
+  let v:u64=26
+  let heads:u64=4
+  launch_op(s,mut st,s.fun[16],[gp(s,30),target,gp(s,31),m,v,total],m)?
+  launch_op(s,mut st,s.fun[17],[gp(s,31)+m*v*4,0,gp(s,51),m,0,0],1)?
+  launch_op(s,mut st,s.fun[11],[gp(s,29),gp(s,31),gradptr(s,gr,13),m,d,v],d*v)?
+  launch_op(s,mut st,s.fun[10],[gp(s,31),s.resident[13],gp(s,32),m,d,v],m*d)?
+  launch_op(s,mut st,s.fun[12],[gp(s,28),gp(s,32),gp(s,33),m,d,0],m)?
+  for rev in 0..2u64 {
+    let l=1-rev
+    let b=1+14*l
+    let w=1+6*l
+    // FFN and residual branches; slot33 carries incoming dHout, overwritten only at loop end.
+    launch_op(s,mut st,s.fun[11],[gp(s,b+11),gp(s,33),gradptr(s,gr,w+5),m,h,d],h*d)?
+    launch_op(s,mut st,s.fun[10],[gp(s,33),s.resident[w+5],gp(s,34),m,h,d],m*h)?
+    launch_op(s,mut st,s.fun[13],[gp(s,b+10),gp(s,34),gp(s,35),m*h,0,0],m*h)?
+    launch_op(s,mut st,s.fun[11],[gp(s,b+9),gp(s,35),gradptr(s,gr,w+4),m,d,h],d*h)?
+    launch_op(s,mut st,s.fun[10],[gp(s,35),s.resident[w+4],gp(s,36),m,d,h],m*d)?
+    launch_op(s,mut st,s.fun[12],[gp(s,b+8),gp(s,36),gp(s,37),m,d,0],m)?
+    launch_op(s,mut st,s.fun[6],[gp(s,37),gp(s,33),gp(s,38),m*d,0,0],m*d)?
+    launch_op(s,mut st,s.fun[11],[gp(s,b+6),gp(s,38),gradptr(s,gr,w+3),m,d,d],d*d)?
+    launch_op(s,mut st,s.fun[10],[gp(s,38),s.resident[w+3],gp(s,39),m,d,d],m*d)?
+    launch_op(s,mut st,s.fun[8],[gp(s,39),gp(s,b+3),gp(s,40),m,d,heads],heads*m*m)?
+    launch_op(s,mut st,s.fun[14],[gp(s,b+5),gp(s,40),gp(s,41),m,heads,d/heads],heads*m)?
+    launch_op(s,mut st,s.fun[9],[gp(s,b+5),gp(s,39),gp(s,42),m,d,heads],m*d)?
+    launch_op(s,mut st,s.fun[5],[gp(s,41),gp(s,b+2),gp(s,43),m,d,heads],m*d)?
+    launch_op(s,mut st,s.fun[9],[gp(s,41),gp(s,b+1),gp(s,44),m,d,heads],m*d)?
+    launch_op(s,mut st,s.fun[11],[gp(s,b),gp(s,43),gradptr(s,gr,w),m,d,d],d*d)?
+    launch_op(s,mut st,s.fun[11],[gp(s,b),gp(s,44),gradptr(s,gr,w+1),m,d,d],d*d)?
+    launch_op(s,mut st,s.fun[11],[gp(s,b),gp(s,42),gradptr(s,gr,w+2),m,d,d],d*d)?
+    launch_op(s,mut st,s.fun[10],[gp(s,43),s.resident[w],gp(s,45),m,d,d],m*d)?
+    launch_op(s,mut st,s.fun[10],[gp(s,44),s.resident[w+1],gp(s,46),m,d,d],m*d)?
+    launch_op(s,mut st,s.fun[10],[gp(s,42),s.resident[w+2],gp(s,47),m,d,d],m*d)?
+    launch_op(s,mut st,s.fun[6],[gp(s,45),gp(s,46),gp(s,48),m*d,0,0],m*d)?
+    launch_op(s,mut st,s.fun[6],[gp(s,48),gp(s,47),gp(s,49),m*d,0,0],m*d)?
+    launch_op(s,mut st,s.fun[12],[gp(s,b-1),gp(s,49),gp(s,50),m,d,0],m)?
+    launch_op(s,mut st,s.fun[6],[gp(s,50),gp(s,38),gp(s,33),m*d,0,0],m*d)?
+  }
+  launch_op(s,mut st,s.fun[15],[s.token_ptr,gp(s,33),gradptr(s,gr,0),m,d,v],v*d)?
+}
+fn save_f32(name:str,x:[f32]) needs {std.sys.Fs} fails {std.sys.IoError} {
+  let bytes:Vec<u8>=[]
+  for val in x {bytes.push_u32_le(val.to_bits())}
+  std.sys.Fs.write_atomic(name,bytes.view_of())?
+}
+fn read_device(s:GpuSession,addr:u64,n:u64)->Vec<f32> needs {Cuda} fails {Bad} {
+  if n==0 || n>18048 {fail Bad{op:"device read bound",rc:-20}}
+  let x=Vec.filled<f32>(n,0.0)
+  ck(Cuda.d2h_float(s.d2h,mut x,addr,n*4),"result D2H")?
+  for val in x {if !val.is_finite(){fail Bad{op:"nonfinite result",rc:-21}}}
+  x
+}
+fn gpu_step(s:GpuSession,mut st:GpuStats,c:StackConfig,train:Vec<TextExample>,cursor:u64,gr:u64,gm:u64,gv:u64,bias:u64,target:u64)->f32 needs {Win,Cuda} fails {Bad} {
+  let total:u64=0
+  for j in 0..2u64 {
+    let ex=train[(cursor+j)%train.len()]
+    if !valid_gpu_seq(ex.x.view_of(),26) || !valid_gpu_seq(ex.y.view_of(),26) || ex.x.len()!=ex.y.len() {fail Bad{op:"training shape",rc:-22}}
+    total+=ex.y.len()
+  }
+  launch_op(s,mut st,s.fun[18],[gr,0,0,18048,0,0],18048)?
+  launch_op(s,mut st,s.fun[18],[gp(s,51),0,0,1,0,0],1)?
+  for j in 0..2u64 {
+    let ex=train[(cursor+j)%train.len()]
+    let _=gpu_forward_device(s,mut st,ex.x.view_of(),c)?
+    let t0=ticks()?
+    ck(Cuda.h2d_args(s.h2d,target,ex.y.view_of(),ex.y.len()*8),"H2D labels")?
+    ck(Cuda.sync(s.sync),"label sync")?
+    let t1=ticks()?
+    st.h2d_ticks+=t1-t0
+    st.uploaded+=ex.y.len()*8
+    back(s,mut st,gr,target,ex.x.len(),total)?
+  }
+  launch_op(s,mut st,s.fun[19],[bias,0,0,0,0,0],1)?
+  launch_op(s,mut st,s.fun[20],[s.resident[0],gr,gm,gv,bias,18048],18048)?
+  let loss=read_device(s,gp(s,51),1)?
+  loss[0]
+}
+fn gpu_greedy(s:GpuSession,mut st:GpuStats,c:StackConfig,prompt:[u64])->Vec<u64> needs {Win,Cuda} fails {Bad} {
+  let ids:Vec<u64>=[]
+  for id in prompt {ids.push(id)}
+  for _ in 0..8u64 {
+    let z=gpu_forward(s,mut st,ids.view_of(),c)?
+    let row=z.rows-1
+    let best:u64=0
+    for j in 1..z.cols {if z.data[row*z.cols+j]>z.data[row*z.cols+best]{best=j}}
+    ids.push(best)
+    if best==1 {break}
+  }
+  ids
+}
+fn compare_scale(a:[f32],raw:[u8],v:u64)->f32 fails {Bad} {
+  if raw.len()!=1144 || a.len()!=286 {fail Bad{op:"logit count",rc:-11}}
+  let max:f32=0.0
+  for row in 0..11u64 {
+    let ai:u64=0
+    let bi:u64=0
+    let av:f32=-1000000.0
+    let bv:f32=-1000000.0
+    for j in 0..v {
+      let x=a[row*v+j]
+      let y=std.f32.from_bits(std.bytes.load_u32_le(raw,4*(row*v+j)))
+      if !x.is_finite() || !y.is_finite() {fail Bad{op:"nonfinite logit",rc:-12}}
+      let diff=(x-y).abs()
+      if diff>max {max=diff}
+      if x>av {av=x;ai=j}
+      if y>bv {bv=y;bi=j}
+    }
+    if ai!=bi {fail Bad{op:"argmax disagreement",rc:-13}}
+  }
+  if max>0.00002 {fail Bad{op:"logit tolerance",rc:-14}}
+  max
+}fn write_stats(label:str,st:GpuStats,wall:i64) needs {std.sys.Stdio} fails {std.sys.IoError} {
+  std.sys.Stdio.write_out("TIMING,$label,calls=${st.calls},host_wall_ticks=$wall,h2d_ticks=${st.h2d_ticks},kernel_event_ms=${st.event_ms},d2h_ticks=${st.d2h_ticks},uploaded_bytes=${st.uploaded},downloaded_bytes=${st.downloaded}\n")?
+}
+fn memory_report(label:str) needs {Win,std.sys.Stdio} fails {Bad,std.sys.IoError} {
+  let mem=ProcessMemory{cb:72,faults:0,peak_ws:0,ws:0,peak_pp:0,pp:0,peak_np:0,np:0,page:0,peak_page:0}
+  if Win.peak_memory(Win.current_process(),mut mem,72)==0 {fail Bad{op:"process memory counters",rc:-30}}
+  std.sys.Stdio.write_out("MEMORY,$label,peak_working_set_bytes=${mem.peak_ws},current_working_set_bytes=${mem.ws},peak_pagefile_bytes=${mem.peak_page}\n")?
+}
+fn vram_report(d:u64,label:str) needs {Win,Cuda,std.sys.Stdio} fails {Bad,std.sys.IoError} {
+  let free:u64=0
+  let total:u64=0
+  ck(Cuda.mem_info(fp(d,c"cuMemGetInfo_v2")?,mut free,mut total),"device-wide free memory snapshot")?
+  std.sys.Stdio.write_out("VRAM,$label,device_free_bytes=$free,device_total_bytes=$total\n")?
+}
+fn gpu_run(d:u64,mode:str) needs {Win,Cuda,std.sys.Stdio,std.sys.Fs,std.sys.Env} fails {Bad,std.sys.IoError} {
+  let load0=ticks()?
+  let docs=scale_train_docs()
+  let tok=byte_tokenizer(docs)
+  let c=scale_config(tok.vocab())
+  let train=text_examples(tok,docs)
+  let corpus=v3_corpus_id(train)
+  let path=if mode=="forward" {"train-v09.blmd"} else {"init-v09.blmd"}
+  let .Some(r)=scale_load(path,c,corpus)? else {fail Bad{op:"scale checkpoint invalid",rc:-15}}
+  let state=r.state
+  let load1=ticks()?
+  ck(Cuda.init(fp(d,c"cuInit")?,0),"init")?
+  let ver:i32=0
+  ck(Cuda.driver_version(fp(d,c"cuDriverGetVersion")?,mut ver),"driver version")?
+  let dev:i32=0
+  ck(Cuda.device_get(fp(d,c"cuDeviceGet")?,mut dev,0),"device")?
+  let ctx:u64=0
+  let dc_fn=fp(d,c"cuCtxDestroy_v2")?
+  ck(Cuda.context_create(fp(d,c"cuCtxCreate_v2")?,mut ctx,4,dev),"context")?
+  defer {let rc=Cuda.context_destroy(dc_fn,ctx);std.sys.Stdio.write_out("context_destroy rc=$rc\n")?;ck(rc,"context destroy")?}
+  vram_report(d,"after_context")?
+  let module:u64=0
+  let unload=fp(d,c"cuModuleUnload")?
+  ck(Cuda.module_load(fp(d,c"cuModuleLoadData")?,mut module,gpu_ptx()),"PTX JIT")?
+  defer {let rc=Cuda.module_unload(unload,module);std.sys.Stdio.write_out("module_unload rc=$rc\n")?;ck(rc,"module unload")?}
+  let alloc=fp(d,c"cuMemAlloc_v2")?
+  let free=fp(d,c"cuMemFree_v2")?
+  let arena:u64=0
+  ck(Cuda.alloc(alloc,mut arena,851968),"alloc resident activation arena")?
+  defer {let rc=Cuda.free(free,arena);std.sys.Stdio.write_out("free arena rc=$rc\n")?;ck(rc,"free arena")?}
+  let token_ptr:u64=0
+  ck(Cuda.alloc(alloc,mut token_ptr,256),"alloc token IDs")?
+  defer {let rc=Cuda.free(free,token_ptr);std.sys.Stdio.write_out("free tokens rc=$rc\n")?;ck(rc,"free tokens")?}
+  let dw:u64=0
+  ck(Cuda.alloc(alloc,mut dw,72192),"alloc weights")?
+  defer {let rc=Cuda.free(free,dw);std.sys.Stdio.write_out("free weights rc=$rc\n")?;ck(rc,"free weights")?}
+  let gr:u64=0
+  ck(Cuda.alloc(alloc,mut gr,72192),"alloc gradients")?
+  defer {let rc=Cuda.free(free,gr);std.sys.Stdio.write_out("free grads rc=$rc\n")?;ck(rc,"free grads")?}
+  let gm:u64=0
+  ck(Cuda.alloc(alloc,mut gm,72192),"alloc Adam m")?
+  defer {let rc=Cuda.free(free,gm);std.sys.Stdio.write_out("free moments m rc=$rc\n")?;ck(rc,"free m")?}
+  let gv:u64=0
+  ck(Cuda.alloc(alloc,mut gv,72192),"alloc Adam v")?
+  defer {let rc=Cuda.free(free,gv);std.sys.Stdio.write_out("free moments v rc=$rc\n")?;ck(rc,"free v")?}
+  let bias:u64=0
+  ck(Cuda.alloc(alloc,mut bias,8),"alloc Adam bias powers")?
+  defer {let rc=Cuda.free(free,bias);std.sys.Stdio.write_out("free bias rc=$rc\n")?;ck(rc,"free bias")?}
+  let target:u64=0
+  ck(Cuda.alloc(alloc,mut target,256),"alloc labels")?
+  defer {let rc=Cuda.free(free,target);std.sys.Stdio.write_out("free labels rc=$rc\n")?;ck(rc,"free labels")?}
+  let args:u64=0
+  let bytes:u64=0
+  ck(Cuda.module_global(fp(d,c"cuModuleGetGlobal_v2")?,mut args,mut bytes,module,c"args"),"global args")?
+  if bytes!=48 {fail Bad{op:"arg length",rc:-4}}
+  let fun:Vec<u64>=[]
+  for nm in [c"embed",c"rms",c"mm",c"score",c"softmax",c"context",c"residual",c"relu",c"score_grad",c"context_transpose",c"grad_input",c"grad_weight",c"rms_back",c"relu_back",c"score_back",c"embed_back",c"ce_grad",c"sum_accum",c"zero",c"adam_bias",c"adam_update"] {
+    let f:u64=0
+    ck(Cuda.module_func(fp(d,c"cuModuleGetFunction")?,mut f,module,nm),"kernel function")?
+    fun.push(f)
+  }
+  let create=fp(d,c"cuEventCreate")?
+  let destroy=fp(d,c"cuEventDestroy_v2")?
+  let start:u64=0
+  ck(Cuda.ev_create(create,mut start,0),"event start create")?
+  defer {ck(Cuda.ev_destroy(destroy,start),"event start destroy")?}
+  let end:u64=0
+  ck(Cuda.ev_create(create,mut end,0),"event end create")?
+  defer {ck(Cuda.ev_destroy(destroy,end),"event end destroy")?}
+  let resident:Vec<u64>=[]
+  let weights:Vec<f32>=[]
+  for mat in state.weights {resident.push(dw+weights.len()*4);for v in mat.data {weights.push(v)}}
+  if weights.len()!=18048 {fail Bad{op:"weight count",rc:-16}}
+  let h2d=fp(d,c"cuMemcpyHtoD_v2")?
+  let sync=fp(d,c"cuCtxSynchronize")?
+  vram_report(d,"after_module_allocations")?
+  let setup_end=ticks()?
+  ck(Cuda.h2d_float(h2d,dw,weights.view_of(),72192),"resident weights upload")?
+  ck(Cuda.sync(sync),"resident sync")?
+  let upload_end=ticks()?
+  let s=GpuSession {dll:d,args,fun:move fun,arena,token_ptr,resident:move resident,start,end,h2d,d2h:fp(d,c"cuMemcpyDtoH_v2")?,launch:fp(d,c"cuLaunchKernel")?,ev_record:fp(d,c"cuEventRecord")?,ev_sync:fp(d,c"cuEventSynchronize")?,ev_elapsed:fp(d,c"cuEventElapsedTime")?,sync}
+  let hz:i64=0
+  if Win.freq(mut hz)==0 {fail Bad{op:"QPC freq",rc:-5}}
+  let m0:Vec<f32>=[]
+  let v0:Vec<f32>=[]
+  let b1=state.adam[0].b1
+  let b2=state.adam[0].b2
+  for opt in state.adam {
+    if opt.b1!=b1 || opt.b2!=b2 {fail Bad{op:"Adam bias powers differ",rc:-24}}
+    for x in opt.m.data {m0.push(x)}
+    for x in opt.v.data {v0.push(x)}
+  }
+  if m0.len()!=18048 || v0.len()!=18048 || state.cursor!=state.step*2 || c.stack.lr!=0.02 {fail Bad{op:"checkpoint optimizer shape",rc:-23}}
+  ck(Cuda.h2d_float(h2d,gm,m0.view_of(),72192),"upload m")?
+  ck(Cuda.h2d_float(h2d,gv,v0.view_of(),72192),"upload v")?
+  ck(Cuda.h2d_float(h2d,bias,[b1,b2],8),"upload bias powers")?
+  ck(Cuda.sync(sync),"upload optimizer sync")?
+  let initial_end=ticks()?
+  std.sys.Stdio.write_out("META driver_api=$ver QPC_hz=$hz checkpoint_ticks=${load1-load0} setup_ticks=${setup_end-load1} weights_upload_ticks=${upload_end-setup_end} optimizer_upload_ticks=${initial_end-upload_end} model_parameters=18048 explicit_device_alloc_bytes=1141256 mode=$mode\n")?
+  let prompt=tok.encode("amber bird",false)
+  if mode=="forward" {
+    let st=empty_stats()
+    let t0=ticks()?
+    let output=gpu_forward(s,mut st,prompt.view_of(),c.stack)?
+    let t1=ticks()?
+    write_stats("forward",st,t1-t0)?
+    let ref=std.sys.Fs.read_regular_bounded("prompt-logits.bin",4096)?
+    let diff=compare_scale(output.data.view_of(),ref.view_of(),c.stack.vocab)?
+    save_f32("gpu-prompt-logits.bin",output.data.view_of())?
+    let gen=empty_stats()
+    let greedy=gpu_greedy(s,mut gen,c.stack,prompt.view_of())?
+    let data:Vec<u8>=[]
+    for id in greedy {data.push_u64_le(id)}
+    let expected=std.sys.Fs.read_regular_bounded("generated-ids.bin",1024)?
+    if data!=expected {fail Bad{op:"greedy ids mismatch",rc:-17}}
+    std.sys.Fs.write_atomic("gpu-generated-ids.bin",data.view_of())?
+    std.sys.Stdio.write_out("SCALE FORWARD PASS logits=286 argmax=11 max_abs=$diff greedy_ids=${greedy.len()}\n")?
+  } else {
+    if state.step!=0 {fail Bad{op:"expected init step",rc:-25}}
+    let st=empty_stats()
+    let t0=ticks()?
+    let loss=gpu_step(s,mut st,c.stack,train,0,gr,gm,gv,bias,target)?
+    let t1=ticks()?
+    write_stats("one_training_step",st,t1-t0)?
+    let grads=read_device(s,gr,18048)?
+    let mm=read_device(s,gm,18048)?
+    let vv=read_device(s,gv,18048)?
+    let ww=read_device(s,s.resident[0],18048)?
+    let powers=read_device(s,bias,2)?
+    save_f32("one-grads.bin",grads.view_of())?
+    save_f32("one-losses.bin",[loss])?
+    save_f32("one-weights.bin",ww.view_of())?
+    save_f32("one-m.bin",mm.view_of())?
+    save_f32("one-v.bin",vv.view_of())?
+    save_f32("one-bias.bin",powers.view_of())?
+    let offset:u64=0
+    for layer in 0..state.weights.len() {
+      let n=state.weights[layer].data.len()
+      for i in 0..n {
+        state.weights[layer].data[i]=ww[offset+i]
+        state.adam[layer].m.data[i]=mm[offset+i]
+        state.adam[layer].v.data[i]=vv[offset+i]
+      }
+      state.adam[layer].b1=powers[0]
+      state.adam[layer].b2=powers[1]
+      offset+=n
+    }
+    state.step+=1
+    state.cursor+=2
+    scale_save("one-gpu-trained.blmd",tok,c,state)?
+    let .Some(restored)=scale_load("one-gpu-trained.blmd",c,corpus)? else {fail Bad{op:"scale GPU checkpoint reload",rc:-26}}
+    if scale_checkpoint(tok,c,state)!=scale_checkpoint(restored.tokenizer,c,restored.state) {fail Bad{op:"scale checkpoint roundtrip",rc:-27}}
+    let gen=empty_stats()
+    let greedy=gpu_greedy(s,mut gen,c.stack,prompt.view_of())?
+    let data:Vec<u8>=[]
+    for id in greedy {data.push_u64_le(id)}
+    std.sys.Fs.write_atomic("one-gpu-ids.bin",data.view_of())?
+    std.sys.Stdio.write_out("SCALE TRAINED step=${restored.state.step} weights=18048 grads=18048 loss=$loss greedy_ids=${greedy.len()}\n")?
+  }
+  vram_report(d,"after_compute")?
+  memory_report("native-gpu-scale")?
+}
+pub fn main()->u8 needs {std.sys.Stdio,std.sys.Fs,std.sys.Env} {
+  let cli=std.os.args()
+  if cli.len()!=1 || (cli[0]!="forward" && cli[0]!="trainone") {return 1}
+  let mode=cli[0]
+  provide {std.Unsafe} {
+    provide {Win,Cuda} {
+      let dll=Win.load(c"C:\\Windows\\System32\\nvcuda.dll")
+      if dll==0 {return 1}
+      let result=try {gpu_run(dll,mode)?;0u8} catch {Bad {op,rc}=>{std.sys.Stdio.eprintln("ERROR $op rc=$rc");1u8},std.sys.IoError {..}=>{1u8}}
+      let u=Win.unload(dll)
+      if u==0 {return 2}
+      result
+    }
+  }
+}

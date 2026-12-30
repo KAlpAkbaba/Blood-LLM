@@ -1,0 +1,294 @@
+namespace aktivra
+
+priv struct FastPacked {
+    matrices:Vec<QuantMatrix>
+}
+priv fn fast_model(move q:Vec<QuantMatrix>,c:V3Config) -> Option<FastPacked> {
+    if q.len()!=8 || !valid_text_config(c.base) || c.heads==0 || c.base.width%c.heads!=0 {return .None}
+    let d=c.base.width
+    let v=c.base.vocab
+    let h=c.base.hidden
+    let rows:Vec<u64>=[v,d,d,d,d,d,h,d]
+    let cols:Vec<u64>=[d,d,d,d,d,h,d,v]
+    for i in 0..8u64 {
+        let p=q[i]
+        if p.rows!=rows[i] || p.cols!=cols[i] || !q_valid(p) {return .None}
+        // Owned immutable payload; no expanded float weight matrix.
+        // validation only; transfer owning payload below
+    }
+    .Some(FastPacked{matrices:move q})
+}
+priv fn packed_code(b:QuantMatrix,index:u64) -> u64 {
+    if b.bits==8 {b.packed[index].to_u64()}
+    else {let raw=b.packed[index/2].to_u64();if index%2==0 {raw%16} else {raw/16}}
+}
+priv fn dot_fast(a:Tensor32,b:QuantMatrix,pairs:bool) -> Tensor32 {
+    assert a.cols==b.rows && a.rows>0 && a.rows<=512 && a.data.len()==a.rows*a.cols
+    let out=zero32(a.rows,b.cols)
+    let groups=q_groups(b.cols,b.group)
+    let qmax=q_limit(b.bits).to_f32()
+    // k outer loop preserves accumulation order per output. Group scale and row offset
+    // loaded once for contiguous output group, not re-derived for every scalar.
+    for i in 0..a.rows {
+        for k in 0..a.cols {
+            let av=a.data[i*a.cols+k]
+            let rowbase=k*b.cols
+            let ob=i*b.cols
+            for g in 0..groups {
+                let start=g*b.group
+                let end=if start+b.group<b.cols {start+b.group} else {b.cols}
+                let scale=b.scales[k*groups+g]
+                if b.bits==8 {
+                    for j in start..end {
+                        let quant=b.packed[rowbase+j].to_f32()-qmax
+                        let value=quant*scale
+                        out.data[ob+j]+=av*value
+                    }
+                } else if pairs {
+                    let j=start
+                    if (rowbase+j)%2==1 && j<end {
+                        let quant=(b.packed[(rowbase+j)/2].to_u64()/16).to_f32()-qmax
+                        out.data[ob+j]+=av*(quant*scale)
+                        j+=1
+                    }
+                    while j+1<end {
+                        let raw=b.packed[(rowbase+j)/2].to_u64()
+                        let lo=(raw%16).to_f32()-qmax
+                        let hi=(raw/16).to_f32()-qmax
+                        out.data[ob+j]+=av*(lo*scale)
+                        out.data[ob+j+1]+=av*(hi*scale)
+                        j+=2
+                    }
+                    if j<end {
+                        let quant=(b.packed[(rowbase+j)/2].to_u64()%16).to_f32()-qmax
+                        out.data[ob+j]+=av*(quant*scale)
+                    }
+                } else {
+                    for j in start..end {
+                        let quant=packed_code(b,rowbase+j).to_f32()-qmax
+                        out.data[ob+j]+=av*(quant*scale)
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+priv fn fast_forward(ids:[u64],w:FastPacked,c:V3Config,pairs:bool) -> Tensor32 {
+    assert ids.len()>0 && ids.len()<=64
+    let d=c.base.width
+    let q=w.matrices
+    let h=zero32(ids.len(),d)
+    for i in 0..ids.len() {
+        assert ids[i]<q[0].rows
+        for j in 0..d {h.data[i*d+j]=q_value(q[0],ids[i],j)+0.002*(i+1).to_f32()*(j+1).to_f32()}
+    }
+    let n=rms32(h)
+    let a=dot_fast(n,q[1],pairs);let k=dot_fast(n,q[2],pairs);let v=dot_fast(n,q[3],pairs)
+    let h1=add32(h,dot_fast(multihead32(a,k,v,c.heads),q[4],pairs))
+    let h2=add32(h1,dot_fast(relu32(dot_fast(rms32(h1),q[5],pairs)),q[6],pairs))
+    dot_fast(rms32(h2),q[7],pairs)
+}
+priv fn fast_gen(tok:ByteTokenizer,c:V3Config,w:FastPacked,pairs:bool) -> Vec<u64> {
+    let ids=tok.encode("blue fox",false)
+    for i in 0..8u64 {
+        let z=fast_forward(ids.view_of(),w,c,pairs)
+        let row=z.rows-1
+        let best=0u64
+        for j in 1..z.cols {if z.data[row*z.cols+j]>z.data[row*z.cols+best] {best=j}}
+        ids.push(best)
+        if best==1 {break}
+    }
+    ids
+}
+priv fn same_fast_logits(a:Tensor32,b:Tensor32) {
+    assert a.rows==b.rows && a.cols==b.cols
+    for i in 0..a.data.len() {assert (a.data[i]-b.data[i]).abs()<=0.00001}
+    for i in 0..a.rows {
+        let x=0u64;let y=0u64
+        for j in 1..a.cols {
+            if a.data[i*a.cols+j]>a.data[i*a.cols+x] {x=j}
+            if b.data[i*b.cols+j]>b.data[i*b.cols+y] {y=j}
+        }
+        assert x==y
+    }
+}
+test "v07 group hoist and aligned nibble pair handle odd rows/groups" {
+    let b=Tensor32{rows:3,cols:5,data:[-5.0,4.0,0.0,1.0,2.0,-3.0,0.1,4.0,2.0,-1.0,1.0,-2.0,3.0,0.0,2.0]}
+    let a=Tensor32{rows:2,cols:3,data:[1.0,2.0,3.0,-4.0,0.5,2.0]}
+    for bits in [4u64,8u64] {
+        for group in [1u64,2u64,3u64,5u64] {
+            let .Some(q)=quantize32(b,bits,group) else {assert false;return}
+            let .Some(base)=quant_mm(a,q) else {assert false;return}
+            let x=dot_fast(a,q,false)
+            let y=dot_fast(a,q,true)
+            same_fast_logits(base,x);same_fast_logits(base,y)
+        }
+    }
+}
+test "v07 validated model and exact prefix outputs all modes" {
+    let tok=byte_tokenizer(synthetic_train())
+    let c=v3_config(tok.vocab())
+    let w=cast_weights32(text_weights(c.base))
+    let prompt=tok.encode("blue fox",false)
+    for bits in [4u64,8u64] {
+        let .Some(q)=quant_model(w,bits,3) else {assert false;return}
+        let .Some(f)=fast_model(move q.clone(),c) else {assert false;return}
+        let a=quant_forward(prompt.view_of(),q,c)
+        same_fast_logits(a,fast_forward(prompt.view_of(),f,c,false))
+        same_fast_logits(a,fast_forward(prompt.view_of(),f,c,true))
+        assert fast_gen(tok,c,f,false)==quant_generate(tok,c,q,"blue fox",8)
+        assert fast_gen(tok,c,f,true)==quant_generate(tok,c,q,"blue fox",8)
+        q[0].scales[0]=0.0
+        assert fast_model(move q.clone(),c).is_none()
+    }
+}
+
+
+priv fn v7_load(name:str) -> Vec<QuantMatrix> needs {std.sys.Fs} fails {std.sys.IoError} {
+    let q:Vec<QuantMatrix>=[]
+    for i in 0..8u64 {
+        let bytes=std.sys.Fs.read_regular_bounded("$name-$i.bin",250000)?
+        let .Some(m)=quant_restore(bytes.view_of()) else {assert false;return []}
+        q.push(move m)
+    }
+    q
+}
+priv fn v7_append(mut data:Vec<u8>,z:Tensor32,last:bool) {
+    let start=if last {(z.rows-1)*z.cols} else {0}
+    for i in start..z.data.len() {data.push_u32_le(z.data[i].to_bits())}
+}
+priv fn v7_fixed(q:Vec<QuantMatrix>,f:FastPacked,c:V3Config,p:[u64],suffix:[u64],pairs:bool) -> Vec<u8> {
+    let bytes:Vec<u8>=[]
+    let ids:Vec<u64>=[]
+    for id in p {ids.push(id)}
+    let a=quant_forward(ids.view_of(),q,c)
+    let b=fast_forward(ids.view_of(),f,c,pairs)
+    same_fast_logits(a,b)
+    v7_append(mut bytes,b,false)
+    for id in suffix {
+        ids.push(id)
+        let x=quant_forward(ids.view_of(),q,c)
+        let y=fast_forward(ids.view_of(),f,c,pairs)
+        same_fast_logits(x,y)
+        v7_append(mut bytes,y,true)
+    }
+    assert bytes.len()==1768
+    bytes
+}
+priv fn v7_compare_bytes(a:[u8],b:[u8]) {
+    assert a.len()==b.len() && a.len()%4==0
+    for i in 0..a.len()/4 {
+        let x=std.f32.from_bits(std.bytes.load_u32_le(a,4*i))
+        let y=std.f32.from_bits(std.bytes.load_u32_le(b,4*i))
+        assert (x-y).abs()<=0.00001
+    }
+}
+priv fn fast_metrics(examples:Vec<TextExample>,w:Vec<Tensor32>,q:Vec<QuantMatrix>,f:FastPacked,c:V3Config,pairs:bool) -> QMetrics {
+    let loss:f64=0.0;let kl:f64=0.0;let corr=0u64;let total=0u64;let maxlogit:f32=0.0
+    for ex in examples {
+        let a=v3_forward32(ex.x.view_of(),w,c)
+        let previous=quant_forward(ex.x.view_of(),q,c)
+        let b=fast_forward(ex.x.view_of(),f,c,pairs)
+        same_fast_logits(previous,b)
+        for i in 0..b.rows {
+            let la=lse32(a,i);let lb=lse32(b,i);let best=0u64
+            for j in 0..b.cols {
+                let index=i*b.cols+j
+                let lp=a.data[index]-la;let lq=b.data[index]-lb
+                kl+=lp.to_f64().exp()*(lp.to_f64()-lq.to_f64())
+                let e=(a.data[index]-b.data[index]).abs()
+                if e>maxlogit {maxlogit=e}
+                if b.data[index]>b.data[i*b.cols+best] {best=j}
+            }
+            loss+=(lb-b.data[i*b.cols+ex.y[i]]).to_f64()
+            if best==ex.y[i] {corr+=1}
+            total+=1
+        }
+    }
+    let average=loss/total.to_f64()
+    QMetrics{loss:average,ppl:average.exp(),kl:kl/total.to_f64(),maxlogit,correct:corr,total}
+}
+priv fn v7_quality(name:str,kind:str,split:str,m:QMetrics,base:QMetrics) needs {std.sys.Stdio} fails {std.sys.IoError} {
+    assert m.correct==base.correct && m.total==base.total
+    assert (m.loss-base.loss).abs()<=0.00001 && (m.kl-base.kl).abs()<=0.00001
+    assert (m.maxlogit-base.maxlogit).abs()<=0.00001
+    std.sys.Stdio.write_out("QUALITY,$name,$kind,$split,${m.loss},${m.ppl},${m.kl},${m.correct},${m.total},${m.maxlogit}\n")?
+}
+priv fn legacy_v07() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock} fails {std.sys.IoError} {
+    let args=std.os.args();assert args.len()==3
+    let name=args[0];let kind=args[1];let phase=args[2]
+    assert name=="q8row" || name=="q4row" || name=="q4g8"
+    assert kind=="base" || kind=="a" || kind=="b"
+    assert phase=="verify" || phase=="cold" || phase=="warm"
+    let tok=byte_tokenizer(synthetic_train());let cfg=v4_config(tok.vocab(),true);let c=cfg.model
+    let train=text_examples(tok,synthetic_train());let corpus=v3_corpus_id(train)
+    let p=tok.encode("blue fox",false);let suffix:Vec<u64>=[3,20,4,1,21,3,20,4]
+    let pairs=kind=="b"
+    if phase=="verify" {
+        let q=v7_load(name)?
+        let .Some(f)=fast_model(move q.clone(),c) else {assert false;return}
+        let payload=0u64;let metadata=0u64
+        for m in f.matrices {payload+=m.packed.len();metadata+=m.scales.len()*4+32}
+        std.sys.Stdio.write_out("STORAGE,$name,$kind,$payload,$metadata,${payload+metadata}\n")?
+        let z=v7_fixed(q,f,c,p.view_of(),suffix.view_of(),pairs)
+        let previous=std.sys.Fs.read_regular_bounded("$name-logits.bin",1768)?
+        v7_compare_bytes(z.view_of(),previous.view_of())
+        let ids=fast_gen(tok,c,f,pairs)
+        let expected=std.sys.Fs.read_regular_bounded("$name-ids.bin",256)?
+        assert expected.len()==ids.len()*8
+        for i in 0..ids.len() {assert ids[i]==std.bytes.load_u64_le(expected,8*i)}
+        assert ids==quant_generate(tok,c,q,"blue fox",8)
+        let .Some(raw)=load_v4_model("train32.blmd",cfg,corpus)? else {assert false;return}
+        let sets:Vec<Vec<str>>=[synthetic_train(),synthetic_validation(),synthetic_test(),v3_challenge_docs()]
+        let labels:Vec<str>=["train","validation","test","challenge"]
+        for i in 0..sets.len() {
+            let ex=text_examples(tok,sets[i])
+            let base=q_metrics(ex,raw.state.weights,q,c)
+            let actual=fast_metrics(ex,raw.state.weights,q,f,c,pairs)
+            v7_quality(name,kind,labels[i],actual,base)?
+        }
+        std.sys.Stdio.write_out("VERIFIED,$name,$kind,442,17,${ids.len()},${std.hash.crc32c(z.view_of())}\n")?
+        return
+    }
+    let cold=phase=="cold"
+    let trials=if cold {1u64} else {6u64}
+    let loadstart=std.sys.Clock.now()
+    let rawq=v7_load(name)?
+    // Baseline uses the original direct packed code incl validation; optimized
+    // variants validate once and transfer ownership, never duplicate or expand.
+    let model:Option<FastPacked>=.None; let loadedq:Vec<QuantMatrix>=[]; if kind=="base" {loadedq=move rawq} else {model=fast_model(move rawq,c)}
+    let loadend=std.sys.Clock.now()
+    std.sys.Stdio.write_out("LOAD,$name,$kind,${loadend-loadstart}\n")?
+    for trial in 0..trials {
+        let setup=0u64;let prefill=0u64;let decode=0u64;let crc=0u64
+        for repeat in 0..32u64 {
+            let bytes:Vec<u8>=[]
+            let t=std.sys.Clock.now()
+            let ids=p.clone()
+            let a=std.sys.Clock.now()
+            let z=if kind=="base" {quant_forward(ids.view_of(),loadedq,c)} else {
+                let .Some(m)=model else {assert false;return}
+                fast_forward(ids.view_of(),m,c,pairs)
+            }
+            let b=std.sys.Clock.now()
+            setup+=a-t;prefill+=b-a
+            v7_append(mut bytes,z,false)
+            for id in suffix {
+                ids.push(id)
+                let x=std.sys.Clock.now()
+                let zz=if kind=="base" {quant_forward(ids.view_of(),loadedq,c)} else {
+                    let .Some(m)=model else {assert false;return}
+                    fast_forward(ids.view_of(),m,c,pairs)
+                }
+                let y=std.sys.Clock.now()
+                decode+=y-x;v7_append(mut bytes,zz,true)
+            }
+            assert bytes.len()==1768
+            crc+=std.hash.crc32c(bytes.view_of()).to_u64()
+        }
+        if cold || trial>0 {std.sys.Stdio.write_out("RESULT,$name,$kind,$trial,$cold,$setup,$prefill,$decode,32,$crc\n")?}
+    }
+}
+
+

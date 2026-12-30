@@ -1,0 +1,272 @@
+namespace aktivra
+@derive(Copy)
+pub struct ProseConfig {
+    stack:StackConfig
+    context:u64
+}
+pub fn prose_train_docs() -> Vec<str> {
+    ["The morning light filled the narrow kitchen.",
+     "Sabah güneşi küçük mutfağı aydınlattı.",
+     "Rain tapped softly against the old window.",
+     "Yağmur eski pencereye usulca vurdu.",
+     "A small boat drifted beside the quiet pier.",
+     "Küçük bir tekne sessiz iskelede bekledi.",
+     "Mira opened the book and found a pressed leaf.",
+     "Mira kitabın arasında kuru bir yaprak buldu.",
+     "The baker stayed late to knead the last loaf.",
+     "Fırıncı son ekmeği hazırlamak için kaldı.",
+     "A lamp glowed across the empty railway platform.",
+     "Boş peronda tek bir lamba yanıyordu.",
+     "A young fox paused at the edge of the field.",
+     "Tilki tarlanın kenarında bir an durdu.",
+     "The gardener washed soil from his muddy hands.",
+     "Bahçıvan ellerindeki toprağı yıkadı.",
+     "At noon, the clouds parted above the hills.",
+     "Öğle vakti bulutlar tepelerin üstünde açıldı.",
+     "The blue cup sat beside a handwritten letter.",
+     "Mavi fincan mektubun yanında duruyordu.",
+     "The village bell rang as the market closed.",
+     "Pazar kapanırken köyün çanı çaldı.",
+     "The librarian stacked maps beside the doorway.",
+     "Kütüphaneci haritaları raflara yerleştirdi.",
+     "We followed a path through the tall pine trees.",
+     "Çam ağaçlarının arasındaki patikayı izledik.",
+     "The violin sounded warm in the crowded room.",
+     "Kalabalık odada kemanın sesi duyuldu.",
+     "A kettle hissed while the soup simmered.",
+     "Çorba pişerken çaydanlık hafifçe öttü.",
+     "The moon rose over a garden of white flowers.",
+     "Ay beyaz çiçeklerin üstünde yükseldi.",
+     "She left a note beneath the wooden clock.",
+     "Ahşap saatin altına küçük bir not bıraktı.",
+     "The river carried a branch past the stone bridge.",
+     "Nehir taş köprünün altından akıyordu.",
+     "I heard the train before I saw its bright lamps.",
+     "Trenin ışıklarını görmeden sesini duydum.",
+     "The child folded a paper bird beside the fire.",
+     "Çocuk ateşin yanında kâğıttan kuş yaptı.",
+     "The dog waited by the gate until we returned.",
+     "Köpek eve dönene kadar kapıda bekledi.",
+     "Fresh bread cooled on the shelf near the stove.",
+     "Taze ekmek sobanın yanındaki rafta soğudu.",
+     "The teacher drew a circle on the dusty board.",
+     "Öğretmen tahtaya büyük bir daire çizdi.",
+     "We walked home under a sky full of bright stars.",
+     "Yıldızlarla dolu gökyüzünün altında yürüdük.",
+     "The shopkeeper counted coins in the afternoon.",
+     "Esnaf öğleden sonra bozuk paraları saydı.",
+     "A breeze lifted the curtain beside the desk.",
+     "Hafif bir rüzgâr masadaki perdeyi kaldırdı.",
+     "The gardener planted seeds after the spring rain.",
+     "Bahçıvan bahar yağmurundan sonra tohum ekti.",
+     "The artist mixed blue paint with a little white.",
+     "Ressam mavi boyaya biraz beyaz ekledi.",
+     "The narrow trail led us toward the waterfall.",
+     "Dar patika bizi şelalenin yanına götürdü.",
+     "The old bicycle leaned against the garden wall.",
+     "Eski bisiklet bahçe duvarına yaslanmıştı.",
+     "A robin sang from the branch of a pear tree.",
+     "Armut ağacının dalından bir kuş öttü.",
+     "The clock ticked gently in the quiet bedroom.",
+     "Sessiz yatak odasında saat ağır ağır işledi."]
+}
+pub fn prose_val_docs() -> Vec<str> {
+    ["A candle flickered beside the little window.",
+     "The carpenter swept dust from the workshop.",
+     "We waited for the ferry beneath a gray sky.",
+     "Fresh apples filled the basket by the door.",
+     "Mum küçük pencerenin yanında titredi.",
+     "Marangoz atölyedeki talaşları süpürdü.",
+     "Gri gökyüzünün altında vapuru bekledik.",
+     "Kapının yanındaki sepette taze elmalar vardı."]
+}
+pub fn prose_test_docs() -> Vec<str> {
+    ["The stones were wet after the evening rain.",
+     "A cat slept beside the warm kitchen stove.",
+     "I wrote the address on a folded envelope.",
+     "The singer practiced alone before the concert.",
+     "Akşam yağmurundan sonra taşlar ıslanmıştı.",
+     "Kedi sıcak mutfak sobasının yanında uyudu.",
+     "Adresi katlanmış zarfın üzerine yazdım.",
+     "Şarkıcı konserden önce yalnız çalıştı."]
+}
+pub fn prose_challenge_docs() -> Vec<str> {
+    ["When dawn came, the empty street grew bright.",
+     "The little bird returned to its nest at dusk.",
+     "The woman smiled as the door slowly opened.",
+     "We heard the sea from the room above the shore.",
+     "Şafak sökünce boş sokak aydınlandı.",
+     "Küçük kuş akşam yuvasına döndü.",
+     "Kapı yavaşça açılırken kadın gülümsedi.",
+     "Kıyıdaki odadan denizin sesi geliyordu."]
+}
+pub fn prose_config(vocab:u64) -> ProseConfig {
+    ProseConfig{stack:StackConfig{vocab,width:64,hidden:128,layers:2,heads:4,batch:2,lr:0.005},context:64}
+}
+priv fn prose_valid(c:ProseConfig) -> bool {
+    c.context==64 && c.stack.width==64 && c.stack.hidden==128 && c.stack.layers==2 && c.stack.heads==4 && c.stack.batch==2 && c.stack.lr==0.005 && c.stack.vocab==259
+}
+priv fn prose_data(c:ProseConfig,ex:Vec<TextExample>) -> bool {
+    if !prose_valid(c) || ex.len()==0 {return false}
+    for item in ex {
+        if item.x.len()==0 || item.x.len()>c.context || item.x.len()!=item.y.len() {return false}
+        for id in item.x {if id>=c.stack.vocab {return false}}
+        for id in item.y {if id>=c.stack.vocab {return false}}
+    }
+    true
+}
+pub fn prose_forward(ids:[u64],w:Vec<Tensor32>,c:ProseConfig) -> Option<Tensor32> {
+    if !prose_valid(c) || ids.len()==0 || ids.len()>c.context {return .None}
+    for id in ids {if id>=c.stack.vocab {return .None}}
+    .Some(stack_forward(ids,w,c.stack))
+}
+pub fn prose_advance(mut s:StackState,c:ProseConfig,train:Vec<TextExample>,steps:u64) {
+    assert prose_data(c,train)
+    s.advance(c.stack,train,steps)
+}
+pub fn prose_generate(tok:ByteTokenizer,c:ProseConfig,w:Vec<Tensor32>,prompt:str,steps:u64) -> Option<Vec<u64>> {
+    let ids=tok.encode(prompt,false)
+    if ids.len()>c.context || steps>c.context-ids.len() {return .None}
+    for i in 0..steps {
+        let .Some(z)=prose_forward(ids.view_of(),w,c) else {return .None}
+        let row=z.rows-1;let best=0u64
+        for j in 1..z.cols {if z.data[row*z.cols+j]>z.data[row*z.cols+best] {best=j}}
+        ids.push(best)
+        if best==1 {break}
+    }
+    .Some(move ids)
+}
+pub fn prose_checkpoint(tok:ByteTokenizer,c:ProseConfig,s:StackState) -> Vec<u8> {
+    assert prose_valid(c)
+    let nested=stack_checkpoint(tok,c.stack,s)
+    let bytes:Vec<u8>=[66,76,68,86,49,48,70,0]
+    for f in [10u64,c.context,nested.len()] {bytes.push_u64_le(f)}
+    bytes.push_bytes(nested.view_of())
+    bytes.push_u64_le(std.hash.crc32c(bytes.view_of()).to_u64())
+    bytes
+}
+pub fn prose_restore(data:[u8],c:ProseConfig,corpus:u32) -> Option<StackRestored> {
+    if !prose_valid(c) || data.len()<168 || data.len()>4010000 {return .None}
+    let magic:Vec<u8>=[66,76,68,86,49,48,70,0]
+    for i in 0..8u64 {if data[i]!=magic[i] {return .None}}
+    if std.bytes.load_u64_le(data,8)!=10 || std.bytes.load_u64_le(data,16)!=c.context {return .None}
+    let n=std.bytes.load_u64_le(data,24)
+    if n>4000000 || data.len()!=40+n || std.hash.crc32c(data[0..32+n]).to_u64()!=std.bytes.load_u64_le(data,n+32) {return .None}
+    stack_restore(data[32..32+n],c.stack,corpus)
+}
+priv fn prose_save(path:str,tok:ByteTokenizer,c:ProseConfig,s:StackState) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let bytes=prose_checkpoint(tok,c,s)
+    std.sys.Fs.write_atomic(path,bytes.view_of())?
+}
+priv fn prose_load(path:str,c:ProseConfig,corpus:u32) -> Option<StackRestored> needs {std.sys.Fs} fails {std.sys.IoError} {
+    let bytes=std.sys.Fs.read_regular_bounded(path,4010000)?
+    prose_restore(bytes.view_of(),c,corpus)
+}
+priv fn prose_assert_disjoint(a:Vec<str>,b:Vec<str>) {
+    for x in a {for y in b {assert x!=y}}
+}
+test "v10 data split disjoint context and scale parameter bounds" {
+    let train=prose_train_docs();let val=prose_val_docs();let heldout=prose_test_docs();let ch=prose_challenge_docs()
+    assert train.len()==64 && val.len()==8 && heldout.len()==8 && ch.len()==8
+    prose_assert_disjoint(train,val);prose_assert_disjoint(train,heldout);prose_assert_disjoint(train,ch);prose_assert_disjoint(val,heldout);prose_assert_disjoint(val,ch);prose_assert_disjoint(heldout,ch)
+    for set in [train.clone(),val.clone(),heldout.clone(),ch.clone()] {
+        for i in 0..set.len() {for j in i+1..set.len() {assert set[i]!=set[j]}}
+    }
+    let tok=full_byte_tokenizer();let c=prose_config(tok.vocab())
+    for docs in [train,val,heldout,ch] {assert prose_data(c,text_examples(tok,docs))}
+    let n=stack_params(c.stack)
+    assert n>=80000 && n<=200000
+    let w=stack_weights(c.stack)
+    let .Some(x)=prose_forward([0,3,4],w,c) else {assert false;return}
+    assert x.rows==3 && x.cols==c.stack.vocab
+    assert prose_forward(Vec.filled<u64>(65,0).view_of(),w,c).is_none()
+    assert prose_generate(tok,c,w,"Sabah",64).is_none()
+}
+test "v10 actual large one update changes weights and restores context" {
+    let tok=full_byte_tokenizer();let c=prose_config(tok.vocab());let train=text_examples(tok,prose_train_docs())
+    let s=StackState.new(c.stack,train)
+    let start=prose_checkpoint(tok,c,s)
+    prose_advance(mut s,c,train,1)
+    let after=prose_checkpoint(tok,c,s)
+    assert start!=after && s.step==1 && s.cursor==2
+    let .Some(loaded)=prose_restore(after.view_of(),c,s.corpus) else {assert false;return}
+    assert after==prose_checkpoint(loaded.tokenizer,c,loaded.state)
+    let wrong=ProseConfig{stack:c.stack,context:63}
+    assert prose_restore(after.view_of(),wrong,s.corpus).is_none()
+    assert prose_restore(after[0..after.len()-1],c,s.corpus).is_none()
+}
+pub fn prose_original_main() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env} fails {std.sys.IoError} {
+    let args=std.os.args();assert args.len()==1 && (args[0]=="small" || args[0]=="full")
+    let steps=if args[0]=="small" {1u64} else {64u64}
+    let train_docs=prose_train_docs();let tok=full_byte_tokenizer();let c=prose_config(tok.vocab());let train=text_examples(tok,train_docs)
+    let s=StackState.new(c.stack,train)
+    prose_save("init-v10.blmd",tok,c,s)?
+    let grad=stack_batch(c.stack,s.weights,train,[0,1])
+    let gradbytes:Vec<u8>=[]
+    gradbytes.push_u64_le(grad.targets);gradbytes.push_u32_le(grad.loss.to_bits())
+    for g in grad.grad {for v in g.data {gradbytes.push_u32_le(v.to_bits())}}
+    std.sys.Fs.write_atomic("initial-grad.bin",gradbytes.view_of())?
+    prose_advance(mut s,c,train,steps)
+    prose_save("train-v10.blmd",tok,c,s)?
+    let .Some(loaded)=prose_load("train-v10.blmd",c,s.corpus)? else {assert false;return}
+    assert prose_checkpoint(tok,c,s)==prose_checkpoint(loaded.tokenizer,c,loaded.state)
+    if steps==64 {
+        let r=StackState.new(c.stack,train)
+        prose_advance(mut r,c,train,32)
+        prose_save("mid-v10.blmd",tok,c,r)?
+        let .Some(resumed)=prose_load("mid-v10.blmd",c,r.corpus)? else {assert false;return}
+        prose_advance(mut resumed.state,c,train,32)
+        assert prose_checkpoint(tok,c,s)==prose_checkpoint(resumed.tokenizer,c,resumed.state)
+        prose_save("resume-v10.blmd",tok,c,resumed.state)?
+    }
+    let .Some(ids)=prose_generate(tok,c,s.weights,"Sabah",12) else {assert false;return}
+    let data:Vec<u8>=[]
+    for id in ids {data.push_u64_le(id)}
+    std.sys.Fs.write_atomic("generated-ids.bin",data.view_of())?
+    let .Some(trbytes)=tok.decode(ids.view_of()) else {assert false;return}
+    std.sys.Fs.write_atomic("generated-tr-bytes.bin",trbytes.view_of())?
+    let .Some(en)=prose_generate(tok,c,s.weights,"The morning",12) else {assert false;return}
+    let enids:Vec<u8>=[]
+    for id in en {enids.push_u64_le(id)}
+    std.sys.Fs.write_atomic("generated-en-ids.bin",enids.view_of())?
+    let .Some(enbytes)=tok.decode(en.view_of()) else {assert false;return}
+    std.sys.Fs.write_atomic("generated-en-bytes.bin",enbytes.view_of())?
+    let prefix=tok.encode("Sabah",false)
+    let .Some(logits)=prose_forward(prefix.view_of(),s.weights,c) else {assert false;return}
+    let output:Vec<u8>=[]
+    for z in logits.data {output.push_u32_le(z.to_bits())}
+    std.sys.Fs.write_atomic("prompt-logits.bin",output.view_of())?
+    if steps==64 {
+        let sets:Vec<Vec<str>>=[prose_train_docs(),prose_val_docs(),prose_test_docs(),prose_challenge_docs()]
+        let labels:Vec<str>=["train","val","test","challenge"]
+        for i in 0..sets.len() {
+            let ex=text_examples(tok,sets[i]);assert prose_data(c,ex)
+            let score=stack_metrics(ex,s.weights,c.stack)
+            std.sys.Stdio.write_out("METRICS,${labels[i]},${score.loss},${score.correct},${score.total}\n")?
+        }
+    }
+    std.sys.Stdio.write_out("SCALE,${c.stack.layers},${c.stack.heads},${c.stack.width},${c.stack.hidden},${c.context},${c.stack.vocab},${stack_params(c.stack)},$steps,${prose_checkpoint(tok,c,s).len()}\n")?
+}
+
+
+pub fn full_byte_tokenizer() -> ByteTokenizer {
+    let symbols:Vec<u8>=[]
+    let lookup:Vec<u64>=[]
+    for i in 0..256u64 {symbols.push(i.to_u8());lookup.push(i+3)}
+    ByteTokenizer{symbols:move symbols,lookup:move lookup}
+}
+test "v10 full byte UTF8 lossless and unseen ASCII/symbol handling" {
+    let tok=full_byte_tokenizer()
+    assert tok.vocab()==259 && tok.symbols.len()==256
+    let s="İstanbul, çiçek, yağmur, ğ ş ı ö ü; English!"
+    let ids=tok.encode(s,true)
+    let .Some(bytes)=tok.decode(ids.view_of()) else {assert false;return}
+    assert bytes.len()==s.len()
+    for i in 0..s.len() {assert bytes[i]==s.byte(i)}
+    let raw:Vec<u64>=[]
+    for i in 0..256u64 {raw.push(i+3)}
+    let .Some(all)=tok.decode(raw.view_of()) else {assert false;return}
+    assert all.len()==256
+    for i in 0..256u64 {assert all[i]==i.to_u8()}
+}
+
