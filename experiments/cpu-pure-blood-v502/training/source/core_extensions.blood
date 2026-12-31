@@ -1,0 +1,266 @@
+namespace aktivra
+pub struct Tensor32 {
+    rows:u64
+    cols:u64
+    data:Vec<f32>
+}
+pub fn tensor_f32(x:Tensor) -> Tensor32 {
+    let values:Vec<f32>=[]
+    for v in x.data { values.push(v.to_f32()) }
+    Tensor32 {rows:x.rows,cols:x.cols,data:move values}
+}
+pub fn mm32(a:Tensor32,b:Tensor32) -> Tensor32 {
+    assert a.cols==b.rows
+    let values=Vec.filled<f32>(a.rows*b.cols,0.0)
+    for i in 0..a.rows {
+        for j in 0..b.cols {
+            let v:f32=0.0
+            for k in 0..a.cols { v+=a.data[i*a.cols+k]*b.data[k*b.cols+j] }
+            values[i*b.cols+j]=v
+        }
+    }
+    Tensor32{rows:a.rows,cols:b.cols,data:move values}
+}
+priv fn token_batch_gradient(c:TextConfig,w:Vec<Tensor>,examples:Vec<TextExample>,chosen:[u64]) -> Vec<Tensor> {
+    assert chosen.len()>0
+    let total:u64=0
+    for index in chosen {
+        assert index<examples.len()
+        total+=examples[index].y.len()
+    }
+    let g:Vec<Tensor>=[]
+    for p in w { g.push(zeros(p.rows,p.cols)) }
+    for index in chosen {
+        let sample=examples[index]
+        let t=Tape.new()
+        let x=t.leaf(one_hot(sample.x.view_of(),c.vocab))
+        let ids:Vec<u64>=[]
+        for p in w { ids.push(t.leaf(copied(p))) }
+        let out=text_graph(mut t,x,ids,c)
+        let labels:Vec<u64>=[]
+        for y in sample.y { labels.push(y) }
+        let loss=t.nll(out,move labels)
+        t.backward(loss)
+        let factor=sample.y.len().to_f64()/total.to_f64()
+        for layer in 0..w.len() {
+            for j in 0..g[layer].data.len() {
+                g[layer].data[j]+=factor*t.nodes[ids[layer]].grad.data[j]
+            }
+        }
+    }
+    g
+}
+priv fn batch_update(mut s:TextState,c:TextConfig,examples:Vec<TextExample>,chosen:[u64],lr:f64) {
+    // One optimizer step for an explicit batch of separately causal documents.
+    let g=token_batch_gradient(c,s.weights,examples,chosen)
+    for layer in 0..s.weights.len() {
+        s.opt[layer].update(mut s.weights[layer],g[layer],lr)
+    }
+    s.step+=1
+}
+priv fn batch_objective(c:TextConfig,w:Vec<Tensor>,examples:Vec<TextExample>,chosen:[u64]) -> f64 {
+    let loss:f64=0.0
+    let count:u64=0
+    for id in chosen {
+        let sample=examples[id]
+        let z=text_forward(sample.x.view_of(),w,c)
+        for i in 0..z.rows {
+            loss+=logsumexp(z,i)-z.data[i*z.cols+sample.y[i]]
+            count+=1
+        }
+    }
+    loss/count.to_f64()
+}
+priv fn core_copy_weights(w:Vec<Tensor>) -> Vec<Tensor> {
+    let output:Vec<Tensor>=[]
+    for p in w { output.push(copied(p)) }
+    output
+}
+test "real f32 matrix kernel fidelity vs f64 reference" {
+    let a=zeros(16,12)
+    let b=zeros(12,9)
+    for i in 0..a.data.len() { a.data[i]=((i*37%101).to_f64()-50.0)*0.01 }
+    for i in 0..b.data.len() { b.data[i]=((i*19%89).to_f64()-44.0)*0.012 }
+    let ref=matmul(a,b)
+    let r=mm32(tensor_f32(a),tensor_f32(b))
+    assert r.rows==16 && r.cols==9
+    for i in 0..ref.data.len() {
+        assert (ref.data[i]-r.data[i].to_f64()).abs()<0.000001
+    }
+}
+test "one sample explicit batch exactly matches one sequential Adam step" {
+    let docs=synthetic_train()
+    let tok=byte_tokenizer(docs)
+    let c=TextConfig{vocab:tok.vocab(),width:10,hidden:20}
+    let examples=text_examples(tok,docs)
+    let a=TextState.new(c)
+    let b=TextState.new(c)
+    a.advance(c,examples,1,0.02)
+    batch_update(mut b,c,examples,[0],0.02)
+    assert text_checkpoint(tok,c,a)==text_checkpoint(tok,c,b)
+}
+test "tokenweighted variable-length two-document batch finite differences" {
+    let docs=synthetic_train()
+    let tok=byte_tokenizer(docs)
+    let c=TextConfig{vocab:tok.vocab(),width:6,hidden:12}
+    let examples=text_examples(tok,docs)
+    assert examples[0].y.len()!=examples[6].y.len()
+    let w=text_weights(c)
+    let g=token_batch_gradient(c,w,examples,[0,6])
+    let reversed=token_batch_gradient(c,w,examples,[6,0])
+    assert examples[0].y.len()+examples[6].y.len()==31
+    assert (batch_objective(c,w,examples,[0,6])-3.2517784839424984).abs()<0.0000001
+    let expected:Vec<f64>=[0.0070968933551262,-0.0025612457713817182,0.00001808389810991121,0.01941124636569493,0.028869443516472068,0.012987716276413423,-0.06419224308030672,0.022991321615891326]
+    let l1_expected:Vec<f64>=[2.9882321238833915,0.09080029949168433,0.047284881257030356,2.1338224737978684,1.2234740632927747,1.4104421585816436,1.320367470032731,4.103470904524798]
+    let up=core_copy_weights(w)
+    let down=core_copy_weights(w)
+    let eps:f64=0.00001
+    for layer in 0..w.len() {
+        let j=w[layer].data.len()/2
+        assert (g[layer].data[j]-expected[layer]).abs()<0.0000001
+        let l1:f64=0.0
+        for value in g[layer].data { l1+=value.abs() }
+        assert (l1-l1_expected[layer]).abs()<0.0000001
+        up[layer].data[j]=w[layer].data[j]+eps
+        down[layer].data[j]=w[layer].data[j]-eps
+        let numeric=(batch_objective(c,up,examples,[0,6])-batch_objective(c,down,examples,[0,6]))/(2.0*eps)
+        assert (numeric-g[layer].data[j]).abs()<0.00001
+        up[layer].data[j]=w[layer].data[j]
+        down[layer].data[j]=w[layer].data[j]
+        for k in 0..g[layer].data.len() {
+            assert (g[layer].data[k]-reversed[layer].data[k]).abs()<0.0000000001
+        }
+    }
+}
+priv fn slice_columns(a:Tensor,start:u64,width:u64) -> Tensor {
+    assert start<=a.cols && width>0 && width<=a.cols-start
+    let out=zeros(a.rows,width)
+    for i in 0..a.rows {
+        for j in 0..width {
+            out.data[i*width+j]=a.data[i*a.cols+start+j]
+        }
+    }
+    out
+}
+priv fn concat_columns(a:Tensor,b:Tensor) -> Tensor {
+    assert a.rows==b.rows
+    let out=zeros(a.rows,a.cols+b.cols)
+    for i in 0..a.rows {
+        for j in 0..a.cols { out.data[i*out.cols+j]=a.data[i*a.cols+j] }
+        for j in 0..b.cols { out.data[i*out.cols+a.cols+j]=b.data[i*b.cols+j] }
+    }
+    out
+}
+priv fn Tape.slice_cols(mut t:Tape,a:u64,start:u64,width:u64) -> u64 {
+    let out=slice_columns(t.nodes[a].val,start,width)
+    t.push(move out,.SliceCols,a,start,[])
+}
+priv fn Tape.concat_cols(mut t:Tape,a:u64,b:u64) -> u64 {
+    let out=concat_columns(t.nodes[a].val,t.nodes[b].val)
+    t.push(move out,.ConcatCols,a,b,[])
+}
+pub fn multihead(q:Tensor,k:Tensor,v:Tensor,heads:u64) -> Tensor {
+    assert same(q,k) && same(q,v) && heads>0 && q.cols%heads==0
+    let width=q.cols/heads
+    let out=zeros(q.rows,q.cols)
+    let scale=1.0/width.to_f64().sqrt()
+    for head in 0..heads {
+        let qs=slice_columns(q,head*width,width)
+        let ks=slice_columns(k,head*width,width)
+        let vs=slice_columns(v,head*width,width)
+        let score=matmul(qs,transposed(ks))
+        for i in 0..score.data.len() { score.data[i]*=scale }
+        let context=matmul(causal_probs(score),vs)
+        for i in 0..out.rows {
+            for j in 0..width {
+                out.data[i*out.cols+head*width+j]=context.data[i*width+j]
+            }
+        }
+    }
+    out
+}
+pub fn multihead_graph(mut t:Tape,q:u64,k:u64,v:u64,heads:u64) -> u64 {
+    let cols=t.nodes[q].val.cols
+    assert heads>0 && cols%heads==0
+    let width=cols/heads
+    let scale_value=1.0/width.to_f64().sqrt()
+    let assembled:u64=0
+    for head in 0..heads {
+        let qs=t.slice_cols(q,head*width,width)
+        let ks=t.slice_cols(k,head*width,width)
+        let vs=t.slice_cols(v,head*width,width)
+        let kt=t.transpose(ks)
+        let raw=t.mm(qs,kt)
+        let scale=zeros(t.nodes[raw].val.rows,t.nodes[raw].val.cols)
+        for i in 0..scale.data.len() { scale.data[i]=scale_value }
+        let sc=t.leaf(move scale)
+        let scaled=t.mul(raw,sc)
+        let scores=t.causal(scaled)
+        let context=t.mm(scores,vs)
+        assembled=if head==0 {context} else { t.concat_cols(assembled,context) }
+    }
+    assembled
+}
+priv fn head_loss(q:Tensor,k:Tensor,v:Tensor) -> f64 {
+    let z=multihead(q,k,v,2)
+    let labels:Vec<u64>=[1,2,3]
+    let loss:f64=0.0
+    for i in 0..z.rows {
+        loss+=logsumexp(z,i)-z.data[i*z.cols+labels[i]]
+    }
+    loss/z.rows.to_f64()
+}
+test "two-head attention forward matches graph and causal future isolated" {
+    let q=tensor(3,4,[0.2,0.1,0.3,-0.1,0.4,0.2,0.0,0.3,0.5,-0.2,0.1,0.7])
+    let k=tensor(3,4,[0.1,0.3,0.2,0.4,-0.2,0.3,0.1,-0.1,0.3,0.2,0.9,0.6])
+    let v=tensor(3,4,[0.3,0.6,0.2,-0.3,0.1,-0.4,0.1,0.7,0.2,0.9,-0.8,0.4])
+    let expected=multihead(q,k,v,2)
+    let ref:Vec<f64>=[0.3,0.6,0.2,-0.3,0.20424009693419343,0.12120048467096711,0.15264916730065445,0.17350832699345572,0.20336805056631888,0.4082954636086748,-0.22162363557468095,0.24076054627586777]
+    for i in 0..12u64 { assert (expected.data[i]-ref[i]).abs()<0.00000001 }
+    let t=Tape.new()
+    let qid=t.leaf(copied(q))
+    let kid=t.leaf(copied(k))
+    let vid=t.leaf(copied(v))
+    let z=multihead_graph(mut t,qid,kid,vid,2)
+    for i in 0..12u64 { assert (t.nodes[z].val.data[i]-expected.data[i]).abs()<0.000000001 }
+    let altered_k=copied(k)
+    let altered_v=copied(v)
+    for j in 8..12u64 { altered_k.data[j]=100.0
+        altered_v.data[j]=200.0 }
+    let altered=multihead(q,altered_k,altered_v,2)
+    for i in 0..8u64 { assert (expected.data[i]-altered.data[i]).abs()<0.000000001 }
+}
+test "two-head attention all 36 Q K V coordinates agree with finite differences" {
+    let q=tensor(3,4,[0.2,0.1,0.3,-0.1,0.4,0.2,0.0,0.3,0.5,-0.2,0.1,0.7])
+    let k=tensor(3,4,[0.1,0.3,0.2,0.4,-0.2,0.3,0.1,-0.1,0.3,0.2,0.9,0.6])
+    let v=tensor(3,4,[0.3,0.6,0.2,-0.3,0.1,-0.4,0.1,0.7,0.2,0.9,-0.8,0.4])
+    let t=Tape.new()
+    let qid=t.leaf(copied(q))
+    let kid=t.leaf(copied(k))
+    let vid=t.leaf(copied(v))
+    let z=multihead_graph(mut t,qid,kid,vid,2)
+    let loss=t.nll(z,[1,2,3])
+    t.backward(loss)
+    assert (t.nodes[loss].val.data[0]-1.2538166894535407).abs()<0.00000001
+    let oracle:Vec<f64>=[0.0,0.0,0.0,0.0,0.005148474938438589,0.0,-0.0019262568736929503,-0.00963128436846475,0.008579033164935385,-0.0013149476776446694,-0.012156607666395997,0.004859895019212373,0.010205124545771497,0.002096120107817708,0.003756830721771847,0.020519044431324077,-0.016779862933994853,0.0005337752474716346,-0.0017676509232508663,-0.006594785841677213,0.006574738388223359,-0.0026298953552893437,-0.0019891797985209804,-0.013924258589646863,0.1613484789015464,-0.13845542436470662,-0.03384917851955954,0.008938367348214692,0.06716472747151528,0.06967491458198988,-0.10411198870911526,-0.024857409936899028,0.030984949464789042,0.03803204137427429,0.02197495684919203,-0.09684443446124112]
+    let temp:Vec<Tensor>=[copied(q),copied(k),copied(v)]
+    let ids:Vec<u64>=[qid,kid,vid]
+    let eps:f64=0.00001
+    for layer in 0..3u64 {
+        for j in 0..12u64 {
+            assert (t.nodes[ids[layer]].grad.data[j]-oracle[layer*12+j]).abs()<0.00000001
+            let orig=temp[layer].data[j]
+            temp[layer].data[j]=orig+eps
+            let up=head_loss(temp[0],temp[1],temp[2])
+            temp[layer].data[j]=orig-eps
+            let down=head_loss(temp[0],temp[1],temp[2])
+            temp[layer].data[j]=orig
+            let numeric=(up-down)/(2.0*eps)
+            assert (numeric-t.nodes[ids[layer]].grad.data[j]).abs()<0.000001
+        }
+    }
+}
+
+
+
+

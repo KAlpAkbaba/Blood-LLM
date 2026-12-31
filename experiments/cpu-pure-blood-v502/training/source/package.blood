@@ -1,0 +1,1 @@
+Package { name:"aktivra", entry:"aktivra.main", caps:[.Stdio,.Fs,.Env,.Clock,.Scheduler], test_caps:[.Fs] }

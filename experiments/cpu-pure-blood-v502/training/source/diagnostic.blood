@@ -1,0 +1,75 @@
+namespace aktivra
+test "ordered projection gradients with single even odd rows and odd vocab" {
+    for m in [1u64,2u64,5u64] {
+        let q=5u64;let n=259u64
+        let x=zeros(m,q);let w=zeros(q,n);let dy=zeros(m,n)
+        for i in 0..m*q {x.data[i]=(i%7).to_f64()*0.37-0.91}
+        for i in 0..q*n {w.data[i]=(i%17).to_f64()*0.27-1.51}
+        for i in 0..m*n {dy.data[i]=(i%13).to_f64()*0.11-0.23}
+        let t=Tape.new()
+        let a=t.leaf(copied(x));let b=t.leaf(copied(w));let z=t.mm(a,b)
+        let seed=t.leaf(copied(dy));let y=t.mul(z,seed)
+        let s:f64=0.0
+        for v in t.nodes[y].val.data {s+=v}
+        let loss=t.push(tensor(1,1,[s]),.Sum,y,0,[])
+        t.backward(loss)
+        for i in 0..m {for k in 0..q {
+            let da:f64=0.0
+            for j in 0..n {da+=dy.data[i*n+j]*w.data[k*n+j]}
+            assert da.to_bits()==t.nodes[a].grad.data[i*q+k].to_bits()
+        }}
+        for k in 0..q {for j in 0..n {
+            let db:f64=0.0
+            for i in 0..m {db+=dy.data[i*n+j]*x.data[i*q+k]}
+            assert db.to_bits()==t.nodes[b].grad.data[k*n+j].to_bits()
+        }}
+    }
+}
+test "1M FP64 loader rejects payload corruption truncation and wrong corpus" {
+    let tok=full_byte_tokenizer();let c=scale1m_config()
+    let train=text_examples(tok,prose_train_docs())
+    let s=StableState.new(c,train);let raw=stable_checkpoint(tok,c,s)
+    assert raw.len()==25978408
+    let end=raw.len()-1
+    assert stable_restore(raw[0..end],c,s.corpus).is_none()
+    let wrong=if s.corpus==0 {1u32}else{0u32}
+    assert stable_restore(raw.view_of(),c,wrong).is_none()
+    raw[384]=if raw[384]==0 {1u8}else{0u8}
+    assert stable_restore(raw.view_of(),c,s.corpus).is_none()
+}
+pub fn main() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock} fails {std.sys.IoError} {
+    let args=std.os.args()
+    if args.len()==2 && args[0]=="parallel-bench" {
+        provide {std.tasks.PoolTasks} {
+            assert std.tasks.Tasks.width()==2
+            let tok=full_byte_tokenizer();let c=scale1m_config();let train=text_examples(tok,prose_train_docs())
+            let expected=std.sys.Fs.read_regular_bounded("train-fp64.blmd",30000000)?
+            for trial in 0..2u64{
+                let init=std.sys.Clock.now();let s=StableState.new(c,train);let before=std.sys.Clock.now()
+                let overlaps=s.advance_parallel(c,train,32);let after=std.sys.Clock.now()
+                let state=stable_checkpoint(tok,c,s);assert state==expected && overlaps==32
+                let crc=std.hash.crc32c(state.view_of())
+                if trial>0 {std.sys.Stdio.write_out("RESULT,train,all,1,false,${before-init},0,0,${after-before},32,$crc\n")?;std.sys.Stdio.write_out("PARALLEL,32,$overlaps,${after-before},${std.tasks.Tasks.width()}\n")?}
+            }
+        }
+        
+        return
+    }
+    if args.len()==2 && args[0]=="parallel-proof" {
+        provide {std.tasks.PoolTasks} {
+            assert std.tasks.Tasks.width()==2
+            let tok=full_byte_tokenizer();let c=scale1m_config();let train=text_examples(tok,prose_train_docs())
+            let steps=if args[1]=="4"{4u64}else{32u64}
+            let s=StableState.new(c,train);let before=std.sys.Clock.now()
+            let overlaps=s.advance_parallel(c,train,steps);let after=std.sys.Clock.now()
+            let expected=StableState.new(c,train);expected.advance(c,train,steps)
+            assert stable_checkpoint(tok,c,s)==stable_checkpoint(tok,c,expected)
+            std.sys.Stdio.write_out("PARALLEL,$steps,$overlaps,${after-before},${std.tasks.Tasks.width()}\n")?
+        }
+        return
+    }
+    if args.len()==1 {assert args[0]=="full";scale_proof_main()?;return}
+    assert args.len()==2 && args[0]=="train" && args[1]=="warm"
+    bench_entry()?
+    
+}

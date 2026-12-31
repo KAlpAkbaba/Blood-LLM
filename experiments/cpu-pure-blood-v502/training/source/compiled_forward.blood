@@ -1,0 +1,63 @@
+namespace aktivra
+pub fn compiled_forward(a:[f64],g:[f64],mut d:Vec<f64>,r:u64,k:u64,c:u64){
+assert a.len()==r*k && g.len()==k*c && d.len()==r*c
+let i=0u64
+while i+4<=r {let j=0u64
+while j+8<=c {
+let z0_0=std.simd.f64x4.load_slice(d.view_of(),(i+0)*c+j+0)
+let z0_1=std.simd.f64x4.load_slice(d.view_of(),(i+0)*c+j+4)
+let z1_0=std.simd.f64x4.load_slice(d.view_of(),(i+1)*c+j+0)
+let z1_1=std.simd.f64x4.load_slice(d.view_of(),(i+1)*c+j+4)
+let z2_0=std.simd.f64x4.load_slice(d.view_of(),(i+2)*c+j+0)
+let z2_1=std.simd.f64x4.load_slice(d.view_of(),(i+2)*c+j+4)
+let z3_0=std.simd.f64x4.load_slice(d.view_of(),(i+3)*c+j+0)
+let z3_1=std.simd.f64x4.load_slice(d.view_of(),(i+3)*c+j+4)
+for h in 0..k {
+let g0=std.simd.f64x4.load_slice(g,h*c+j+0)
+let g1=std.simd.f64x4.load_slice(g,h*c+j+4)
+let a0=std.simd.f64x4.splat(a[(i+0)*k+h])
+z0_0=std.simd.f64x4.add(z0_0,std.simd.f64x4.mul(a0,g0))
+z0_1=std.simd.f64x4.add(z0_1,std.simd.f64x4.mul(a0,g1))
+let a1=std.simd.f64x4.splat(a[(i+1)*k+h])
+z1_0=std.simd.f64x4.add(z1_0,std.simd.f64x4.mul(a1,g0))
+z1_1=std.simd.f64x4.add(z1_1,std.simd.f64x4.mul(a1,g1))
+let a2=std.simd.f64x4.splat(a[(i+2)*k+h])
+z2_0=std.simd.f64x4.add(z2_0,std.simd.f64x4.mul(a2,g0))
+z2_1=std.simd.f64x4.add(z2_1,std.simd.f64x4.mul(a2,g1))
+let a3=std.simd.f64x4.splat(a[(i+3)*k+h])
+z3_0=std.simd.f64x4.add(z3_0,std.simd.f64x4.mul(a3,g0))
+z3_1=std.simd.f64x4.add(z3_1,std.simd.f64x4.mul(a3,g1))
+}
+std.simd.f64x4.store_slice(z0_0,mut d,(i+0)*c+j+0)
+std.simd.f64x4.store_slice(z0_1,mut d,(i+0)*c+j+4)
+std.simd.f64x4.store_slice(z1_0,mut d,(i+1)*c+j+0)
+std.simd.f64x4.store_slice(z1_1,mut d,(i+1)*c+j+4)
+std.simd.f64x4.store_slice(z2_0,mut d,(i+2)*c+j+0)
+std.simd.f64x4.store_slice(z2_1,mut d,(i+2)*c+j+4)
+std.simd.f64x4.store_slice(z3_0,mut d,(i+3)*c+j+0)
+std.simd.f64x4.store_slice(z3_1,mut d,(i+3)*c+j+4)
+j+=8
+}
+while j<c {
+let z0=d[(i+0)*c+j]
+let z1=d[(i+1)*c+j]
+let z2=d[(i+2)*c+j]
+let z3=d[(i+3)*c+j]
+for h in 0..k {let x=g[h*c+j]
+z0+=a[(i+0)*k+h]*x
+z1+=a[(i+1)*k+h]*x
+z2+=a[(i+2)*k+h]*x
+z3+=a[(i+3)*k+h]*x
+}
+d[(i+0)*c+j]=z0
+d[(i+1)*c+j]=z1
+d[(i+2)*c+j]=z2
+d[(i+3)*c+j]=z3
+j+=1
+}
+i+=4
+}
+while i<r {for j in 0..c {let z=d[i*c+j];for h in 0..k {
+z+=a[i*k+h]*g[h*c+j]
+};d[i*c+j]=z};i+=1}
+}

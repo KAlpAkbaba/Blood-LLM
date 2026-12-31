@@ -1,0 +1,169 @@
+namespace aktivra
+@derive(Copy)
+pub struct ScaleConfig {
+    stack:StackConfig
+    context:u64
+}
+pub fn scale_train_docs() -> Vec<str> {
+    ["amber bird carries reeds.","amber cat finds berries.","amber fox follows tracks.","amber hare crosses grass.",
+     "blue bird finds seeds.","blue cat follows tracks.","blue fox crosses grass.","blue hare carries reeds.",
+     "green bird follows tracks.","green cat crosses grass.","green fox carries reeds.","green hare finds berries.",
+     "red bird crosses grass.","red cat carries reeds.","red fox finds berries.","red hare follows tracks.",
+     "amber bird finds berries.","amber cat crosses grass.","amber fox carries reeds.","amber hare follows tracks.",
+     "blue bird follows trails.","blue cat carries reeds.","blue fox finds berries.","blue hare crosses paths.",
+     "green bird crosses paths.","green cat finds berries.","green fox follows trails.","green hare carries reeds.",
+     "red bird carries reeds.","red cat follows trails.","red fox crosses paths.","red hare finds berries."]
+}
+pub fn scale_val_docs() -> Vec<str> {
+    ["amber bird crosses paths.","amber fox finds seeds.","blue cat finds seeds.","blue hare follows trails.",
+     "green bird carries reeds.","green fox crosses grass.","red cat crosses paths.","red hare carries reeds."]
+}
+pub fn scale_test_docs() -> Vec<str> {
+    ["amber cat follows trails.","amber hare finds seeds.","blue bird crosses grass.","blue fox carries reeds.",
+     "green cat carries reeds.","green hare follows trails.","red bird finds seeds.","red fox follows tracks."]
+}
+pub fn scale_challenge_docs() -> Vec<str> {
+    ["amber bird and blue fox.","red hare and green cat.","green bird finds red seeds.","blue fox crosses red grass.",
+     "amber cat carries red reeds.","green hare follows red paths.","red bird follows blue tracks.","blue hare finds green berries."]
+}
+pub fn scale_config(vocab:u64) -> ScaleConfig {
+    ScaleConfig{stack:StackConfig{vocab,width:32,hidden:64,layers:2,heads:4,batch:2,lr:0.02},context:32}
+}
+priv fn scale_valid(c:ScaleConfig) -> bool {
+    c.context==32 && c.stack.width==32 && c.stack.hidden==64 && c.stack.layers==2 && c.stack.heads==4 && c.stack.batch==2 && c.stack.lr==0.02 && c.stack.vocab>=4 && c.stack.vocab<=259
+}
+priv fn scale_data(c:ScaleConfig,ex:Vec<TextExample>) -> bool {
+    if !scale_valid(c) || ex.len()==0 {return false}
+    for item in ex {
+        if item.x.len()==0 || item.x.len()>c.context || item.x.len()!=item.y.len() {return false}
+        for id in item.x {if id>=c.stack.vocab {return false}}
+        for id in item.y {if id>=c.stack.vocab {return false}}
+    }
+    true
+}
+pub fn scale_forward(ids:[u64],w:Vec<Tensor32>,c:ScaleConfig) -> Option<Tensor32> {
+    if !scale_valid(c) || ids.len()==0 || ids.len()>c.context {return .None}
+    for id in ids {if id>=c.stack.vocab {return .None}}
+    .Some(stack_forward(ids,w,c.stack))
+}
+pub fn scale_advance(mut s:StackState,c:ScaleConfig,train:Vec<TextExample>,steps:u64) {
+    assert scale_data(c,train)
+    s.advance(c.stack,train,steps)
+}
+pub fn scale_generate(tok:ByteTokenizer,c:ScaleConfig,w:Vec<Tensor32>,prompt:str,steps:u64) -> Option<Vec<u64>> {
+    let ids=tok.encode(prompt,false)
+    if ids.len()>c.context || steps>c.context-ids.len() {return .None}
+    for i in 0..steps {
+        let .Some(z)=scale_forward(ids.view_of(),w,c) else {return .None}
+        let row=z.rows-1;let best=0u64
+        for j in 1..z.cols {if z.data[row*z.cols+j]>z.data[row*z.cols+best] {best=j}}
+        ids.push(best)
+        if best==1 {break}
+    }
+    .Some(move ids)
+}
+pub fn scale_checkpoint(tok:ByteTokenizer,c:ScaleConfig,s:StackState) -> Vec<u8> {
+    assert scale_valid(c)
+    let nested=stack_checkpoint(tok,c.stack,s)
+    let bytes:Vec<u8>=[66,76,68,86,48,57,70,0]
+    for f in [9u64,c.context,nested.len()] {bytes.push_u64_le(f)}
+    bytes.push_bytes(nested.view_of())
+    bytes.push_u64_le(std.hash.crc32c(bytes.view_of()).to_u64())
+    bytes
+}
+pub fn scale_restore(data:[u8],c:ScaleConfig,corpus:u32) -> Option<StackRestored> {
+    if !scale_valid(c) || data.len()<168 || data.len()>4010000 {return .None}
+    let magic:Vec<u8>=[66,76,68,86,48,57,70,0]
+    for i in 0..8u64 {if data[i]!=magic[i] {return .None}}
+    if std.bytes.load_u64_le(data,8)!=9 || std.bytes.load_u64_le(data,16)!=c.context {return .None}
+    let n=std.bytes.load_u64_le(data,24)
+    if n>4000000 || data.len()!=40+n || std.hash.crc32c(data[0..32+n]).to_u64()!=std.bytes.load_u64_le(data,n+32) {return .None}
+    stack_restore(data[32..32+n],c.stack,corpus)
+}
+priv fn scale_save(path:str,tok:ByteTokenizer,c:ScaleConfig,s:StackState) needs {std.sys.Fs} fails {std.sys.IoError} {
+    let bytes=scale_checkpoint(tok,c,s)
+    std.sys.Fs.write_atomic(path,bytes.view_of())?
+}
+priv fn scale_load(path:str,c:ScaleConfig,corpus:u32) -> Option<StackRestored> needs {std.sys.Fs} fails {std.sys.IoError} {
+    let bytes=std.sys.Fs.read_regular_bounded(path,4010000)?
+    scale_restore(bytes.view_of(),c,corpus)
+}
+priv fn assert_disjoint(a:Vec<str>,b:Vec<str>) {
+    for x in a {for y in b {assert x!=y}}
+}
+test "v09 data split disjoint context and scale parameter bounds" {
+    let train=scale_train_docs();let val=scale_val_docs();let heldout=scale_test_docs();let ch=scale_challenge_docs()
+    assert train.len()==32 && val.len()==8 && heldout.len()==8 && ch.len()==8
+    assert_disjoint(train,val);assert_disjoint(train,heldout);assert_disjoint(train,ch);assert_disjoint(val,heldout);assert_disjoint(val,ch);assert_disjoint(heldout,ch)
+    for set in [train.clone(),val.clone(),heldout.clone(),ch.clone()] {
+        for i in 0..set.len() {for j in i+1..set.len() {assert set[i]!=set[j]}}
+    }
+    let tok=byte_tokenizer(train);let c=scale_config(tok.vocab())
+    for docs in [train,val,heldout,ch] {assert scale_data(c,text_examples(tok,docs))}
+    let n=stack_params(c.stack)
+    assert n>=15000 && n<=40000
+    let w=stack_weights(c.stack)
+    let .Some(x)=scale_forward([0,3,4],w,c) else {assert false;return}
+    assert x.rows==3 && x.cols==c.stack.vocab
+    assert scale_forward(Vec.filled<u64>(33,0).view_of(),w,c).is_none()
+    assert scale_generate(tok,c,w,"amber bird",32).is_none()
+}
+test "v09 actual large one update changes weights and restores context" {
+    let tok=byte_tokenizer(scale_train_docs());let c=scale_config(tok.vocab());let train=text_examples(tok,scale_train_docs())
+    let s=StackState.new(c.stack,train)
+    let start=scale_checkpoint(tok,c,s)
+    scale_advance(mut s,c,train,1)
+    let after=scale_checkpoint(tok,c,s)
+    assert start!=after && s.step==1 && s.cursor==2
+    let .Some(loaded)=scale_restore(after.view_of(),c,s.corpus) else {assert false;return}
+    assert after==scale_checkpoint(loaded.tokenizer,c,loaded.state)
+    let wrong=ScaleConfig{stack:c.stack,context:31}
+    assert scale_restore(after.view_of(),wrong,s.corpus).is_none()
+    assert scale_restore(after[0..after.len()-1],c,s.corpus).is_none()
+}
+priv fn legacy_v09_proof() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env} fails {std.sys.IoError} {
+    let args=std.os.args();assert args.len()==1 && (args[0]=="small" || args[0]=="full")
+    let steps=if args[0]=="small" {1u64} else {16u64}
+    let train_docs=scale_train_docs();let tok=byte_tokenizer(train_docs);let c=scale_config(tok.vocab());let train=text_examples(tok,train_docs)
+    let s=StackState.new(c.stack,train)
+    scale_save("init-v09.blmd",tok,c,s)?
+    let grad=stack_batch(c.stack,s.weights,train,[0,1])
+    let gradbytes:Vec<u8>=[]
+    gradbytes.push_u64_le(grad.targets);gradbytes.push_u32_le(grad.loss.to_bits())
+    for g in grad.grad {for v in g.data {gradbytes.push_u32_le(v.to_bits())}}
+    std.sys.Fs.write_atomic("initial-grad.bin",gradbytes.view_of())?
+    scale_advance(mut s,c,train,steps)
+    scale_save("train-v09.blmd",tok,c,s)?
+    let .Some(loaded)=scale_load("train-v09.blmd",c,s.corpus)? else {assert false;return}
+    assert scale_checkpoint(tok,c,s)==scale_checkpoint(loaded.tokenizer,c,loaded.state)
+    if steps==16 {
+        let r=StackState.new(c.stack,train)
+        scale_advance(mut r,c,train,8)
+        scale_save("mid-v09.blmd",tok,c,r)?
+        let .Some(resumed)=scale_load("mid-v09.blmd",c,r.corpus)? else {assert false;return}
+        scale_advance(mut resumed.state,c,train,8)
+        assert scale_checkpoint(tok,c,s)==scale_checkpoint(resumed.tokenizer,c,resumed.state)
+        scale_save("resume-v09.blmd",tok,c,resumed.state)?
+    }
+    let .Some(ids)=scale_generate(tok,c,s.weights,"amber bird",8) else {assert false;return}
+    let data:Vec<u8>=[]
+    for id in ids {data.push_u64_le(id)}
+    std.sys.Fs.write_atomic("generated-ids.bin",data.view_of())?
+    let prefix=tok.encode("amber bird",false)
+    let .Some(logits)=scale_forward(prefix.view_of(),s.weights,c) else {assert false;return}
+    let output:Vec<u8>=[]
+    for z in logits.data {output.push_u32_le(z.to_bits())}
+    std.sys.Fs.write_atomic("prompt-logits.bin",output.view_of())?
+    if steps==16 {
+        let sets:Vec<Vec<str>>=[scale_train_docs(),scale_val_docs(),scale_test_docs(),scale_challenge_docs()]
+        let labels:Vec<str>=["train","val","test","challenge"]
+        for i in 0..sets.len() {
+            let ex=text_examples(tok,sets[i]);assert scale_data(c,ex)
+            let score=stack_metrics(ex,s.weights,c.stack)
+            std.sys.Stdio.write_out("METRICS,${labels[i]},${score.loss},${score.correct},${score.total}\n")?
+        }
+    }
+    std.sys.Stdio.write_out("SCALE,${c.stack.layers},${c.stack.heads},${c.stack.width},${c.stack.hidden},${c.context},${c.stack.vocab},${stack_params(c.stack)},$steps,${scale_checkpoint(tok,c,s).len()}\n")?
+}
+
+

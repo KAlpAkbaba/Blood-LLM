@@ -1,0 +1,63 @@
+namespace aktivra
+pub fn compiled_db(mut t:Tape,aa:u64,bb:u64,ii:u64,r:u64,k:u64,c:u64){
+assert t.nodes[aa].val.data.len()==r*k && t.nodes[ii].grad.data.len()==k*c && t.nodes[bb].grad.data.len()==r*c
+let i=0u64
+while i+4<=r {let j=0u64
+while j+8<=c {
+let z0_0=std.simd.f64x4.load_slice(t.nodes[bb].grad.data.view_of(),(i+0)*c+j+0)
+let z0_1=std.simd.f64x4.load_slice(t.nodes[bb].grad.data.view_of(),(i+0)*c+j+4)
+let z1_0=std.simd.f64x4.load_slice(t.nodes[bb].grad.data.view_of(),(i+1)*c+j+0)
+let z1_1=std.simd.f64x4.load_slice(t.nodes[bb].grad.data.view_of(),(i+1)*c+j+4)
+let z2_0=std.simd.f64x4.load_slice(t.nodes[bb].grad.data.view_of(),(i+2)*c+j+0)
+let z2_1=std.simd.f64x4.load_slice(t.nodes[bb].grad.data.view_of(),(i+2)*c+j+4)
+let z3_0=std.simd.f64x4.load_slice(t.nodes[bb].grad.data.view_of(),(i+3)*c+j+0)
+let z3_1=std.simd.f64x4.load_slice(t.nodes[bb].grad.data.view_of(),(i+3)*c+j+4)
+for h in 0..k {
+let g0=std.simd.f64x4.load_slice(t.nodes[ii].grad.data.view_of(),h*c+j+0)
+let g1=std.simd.f64x4.load_slice(t.nodes[ii].grad.data.view_of(),h*c+j+4)
+let a0=std.simd.f64x4.splat(t.nodes[aa].val.data[h*r+i+0])
+z0_0=std.simd.f64x4.add(z0_0,std.simd.f64x4.mul(g0,a0))
+z0_1=std.simd.f64x4.add(z0_1,std.simd.f64x4.mul(g1,a0))
+let a1=std.simd.f64x4.splat(t.nodes[aa].val.data[h*r+i+1])
+z1_0=std.simd.f64x4.add(z1_0,std.simd.f64x4.mul(g0,a1))
+z1_1=std.simd.f64x4.add(z1_1,std.simd.f64x4.mul(g1,a1))
+let a2=std.simd.f64x4.splat(t.nodes[aa].val.data[h*r+i+2])
+z2_0=std.simd.f64x4.add(z2_0,std.simd.f64x4.mul(g0,a2))
+z2_1=std.simd.f64x4.add(z2_1,std.simd.f64x4.mul(g1,a2))
+let a3=std.simd.f64x4.splat(t.nodes[aa].val.data[h*r+i+3])
+z3_0=std.simd.f64x4.add(z3_0,std.simd.f64x4.mul(g0,a3))
+z3_1=std.simd.f64x4.add(z3_1,std.simd.f64x4.mul(g1,a3))
+}
+std.simd.f64x4.store_slice(z0_0,mut t.nodes[bb].grad.data,(i+0)*c+j+0)
+std.simd.f64x4.store_slice(z0_1,mut t.nodes[bb].grad.data,(i+0)*c+j+4)
+std.simd.f64x4.store_slice(z1_0,mut t.nodes[bb].grad.data,(i+1)*c+j+0)
+std.simd.f64x4.store_slice(z1_1,mut t.nodes[bb].grad.data,(i+1)*c+j+4)
+std.simd.f64x4.store_slice(z2_0,mut t.nodes[bb].grad.data,(i+2)*c+j+0)
+std.simd.f64x4.store_slice(z2_1,mut t.nodes[bb].grad.data,(i+2)*c+j+4)
+std.simd.f64x4.store_slice(z3_0,mut t.nodes[bb].grad.data,(i+3)*c+j+0)
+std.simd.f64x4.store_slice(z3_1,mut t.nodes[bb].grad.data,(i+3)*c+j+4)
+j+=8
+}
+while j<c {
+let z0=t.nodes[bb].grad.data[(i+0)*c+j]
+let z1=t.nodes[bb].grad.data[(i+1)*c+j]
+let z2=t.nodes[bb].grad.data[(i+2)*c+j]
+let z3=t.nodes[bb].grad.data[(i+3)*c+j]
+for h in 0..k {let x=t.nodes[ii].grad.data[h*c+j]
+z0+=x*t.nodes[aa].val.data[h*r+i+0]
+z1+=x*t.nodes[aa].val.data[h*r+i+1]
+z2+=x*t.nodes[aa].val.data[h*r+i+2]
+z3+=x*t.nodes[aa].val.data[h*r+i+3]
+}
+t.nodes[bb].grad.data[(i+0)*c+j]=z0
+t.nodes[bb].grad.data[(i+1)*c+j]=z1
+t.nodes[bb].grad.data[(i+2)*c+j]=z2
+t.nodes[bb].grad.data[(i+3)*c+j]=z3
+j+=1
+}
+i+=4
+}
+while i<r {for j in 0..c {let z=t.nodes[bb].grad.data[i*c+j];for h in 0..k {
+z+=t.nodes[ii].grad.data[h*c+j]*t.nodes[aa].val.data[h*r+i]
+};t.nodes[bb].grad.data[i*c+j]=z};i+=1}
+}

@@ -1,0 +1,350 @@
+namespace aktivra
+@derive(Copy)
+pub enum Op32 { Leaf,Add,Mul,Matmul,Rms,Transpose,Causal,SliceCols,ConcatCols,Relu,Nll }
+pub struct Node32 {
+    val:Tensor32
+    grad:Tensor32
+    op:Op32
+    a:u64
+    b:u64
+    labels:Vec<u64>
+}
+pub struct Tape32 {
+    nodes:Vec<Node32>
+}
+pub fn Tape32.new() -> Tape32 { Tape32{nodes:[]} }
+pub fn Tape32.push(mut t:Tape32,move v:Tensor32,op:Op32,a:u64,b:u64,move labels:Vec<u64>) -> u64 {
+    let id=t.nodes.len()
+    let g=zero32(v.rows,v.cols)
+    t.nodes.push(Node32{val:move v,grad:move g,op,a,b,labels:move labels})
+    id
+}
+pub fn Tape32.leaf(mut t:Tape32,move x:Tensor32) -> u64 { t.push(move x,.Leaf,0,0,[]) }
+pub fn Tape32.add(mut t:Tape32,a:u64,b:u64) -> u64 {
+    let out=add32(t.nodes[a].val,t.nodes[b].val)
+    t.push(move out,.Add,a,b,[])
+}
+pub fn Tape32.mul(mut t:Tape32,a:u64,b:u64) -> u64 {
+    let x=t.nodes[a].val
+    let y=t.nodes[b].val
+    assert x.rows==y.rows && x.cols==y.cols
+    let out=zero32(x.rows,x.cols)
+    for j in 0..out.data.len() {out.data[j]=x.data[j]*y.data[j]}
+    t.push(move out,.Mul,a,b,[])
+}
+pub fn Tape32.mm(mut t:Tape32,a:u64,b:u64) -> u64 {
+    let out=mm32(t.nodes[a].val,t.nodes[b].val)
+    t.push(move out,.Matmul,a,b,[])
+}
+pub fn Tape32.rms(mut t:Tape32,a:u64) -> u64 {
+    let out=rms32(t.nodes[a].val)
+    t.push(move out,.Rms,a,0,[])
+}
+pub fn Tape32.transpose(mut t:Tape32,a:u64) -> u64 {
+    let out=trans32(t.nodes[a].val)
+    t.push(move out,.Transpose,a,0,[])
+}
+pub fn Tape32.causal(mut t:Tape32,a:u64) -> u64 {
+    let out=masked_softmax32(t.nodes[a].val)
+    t.push(move out,.Causal,a,0,[])
+}
+pub fn Tape32.slice_cols(mut t:Tape32,a:u64,start:u64,width:u64) -> u64 {
+    let out=slice32(t.nodes[a].val,start,width)
+    t.push(move out,.SliceCols,a,start,[])
+}
+pub fn Tape32.concat_cols(mut t:Tape32,a:u64,b:u64) -> u64 {
+    let x=t.nodes[a].val
+    let y=t.nodes[b].val
+    assert x.rows==y.rows
+    let z=zero32(x.rows,x.cols+y.cols)
+    for i in 0..z.rows {
+        for j in 0..x.cols {z.data[i*z.cols+j]=x.data[i*x.cols+j]}
+        for j in 0..y.cols {z.data[i*z.cols+x.cols+j]=y.data[i*y.cols+j]}
+    }
+    t.push(move z,.ConcatCols,a,b,[])
+}
+pub fn Tape32.relu(mut t:Tape32,a:u64) -> u64 {
+    let out=relu32(t.nodes[a].val)
+    t.push(move out,.Relu,a,0,[])
+}
+pub fn lse32(x:Tensor32,row:u64) -> f32 {
+    let peak=x.data[row*x.cols]
+    for j in 1..x.cols {
+        let v=x.data[row*x.cols+j]
+        if v>peak {peak=v}
+    }
+    let sum:f32=0.0
+    for j in 0..x.cols {sum+=(x.data[row*x.cols+j]-peak).exp()}
+    peak+sum.ln()
+}
+pub fn Tape32.nll(mut t:Tape32,a:u64,move labels:Vec<u64>) -> u64 {
+    let z=t.nodes[a].val
+    assert labels.len()==z.rows
+    let total:f32=0.0
+    for row in 0..z.rows {
+        assert labels[row]<z.cols
+        total+=lse32(z,row)-z.data[row*z.cols+labels[row]]
+    }
+    let loss=zero32(1,1)
+    loss.data[0]=total/z.rows.to_f32()
+    t.push(move loss,.Nll,a,0,move labels)
+}
+pub fn Tape32.backward(mut t:Tape32,root:u64) {
+    assert t.nodes[root].val.data.len()==1
+    for node in mut t.nodes {
+        for item in mut node.grad.data { item=0.0 }
+    }
+    t.nodes[root].grad.data[0]=1.0
+    let i=root+1
+    while i>0 {
+        i-=1
+        let a=t.nodes[i].a
+        let b=t.nodes[i].b
+        let op=t.nodes[i].op
+        match op {
+            .Leaf => {}
+            .Add => {
+                for j in 0..t.nodes[i].grad.data.len() {
+                    let g=t.nodes[i].grad.data[j]
+                    t.nodes[a].grad.data[j]+=g
+                    t.nodes[b].grad.data[j]+=g
+                }
+            }
+            .Mul => {
+                for j in 0..t.nodes[i].grad.data.len() {
+                    let g=t.nodes[i].grad.data[j]
+                    let va=t.nodes[a].val.data[j]
+                    let vb=t.nodes[b].val.data[j]
+                    t.nodes[a].grad.data[j]+=g*vb
+                    t.nodes[b].grad.data[j]+=g*va
+                }
+            }
+            .Matmul => {
+                let m=t.nodes[a].val.rows
+                let n=t.nodes[b].val.cols
+                let q=t.nodes[a].val.cols
+                for r in 0..m {
+                    for j in 0..n {
+                        let g=t.nodes[i].grad.data[r*n+j]
+                        for k in 0..q {
+                            let va=t.nodes[a].val.data[r*q+k]
+                            let vb=t.nodes[b].val.data[k*n+j]
+                            t.nodes[a].grad.data[r*q+k]+=g*vb
+                            t.nodes[b].grad.data[k*n+j]+=g*va
+                        }
+                    }
+                }
+            }
+            .Rms => {
+                let rows=t.nodes[a].val.rows
+                let cols=t.nodes[a].val.cols
+                for r in 0..rows {
+                    let sq:f32=0.0
+                    let dot:f32=0.0
+                    for j in 0..cols {
+                        let idx=r*cols+j
+                        let x=t.nodes[a].val.data[idx]
+                        let g=t.nodes[i].grad.data[idx]
+                        sq+=x*x
+                        dot+=x*g
+                    }
+                    let denom=(sq/cols.to_f32()+0.00001).sqrt()
+                    for j in 0..cols {
+                        let idx=r*cols+j
+                        let x=t.nodes[a].val.data[idx]
+                        let g=t.nodes[i].grad.data[idx]
+                        t.nodes[a].grad.data[idx]+=g/denom-x*dot/(cols.to_f32()*denom*denom*denom)
+                    }
+                }
+            }
+            .Transpose => {
+                let rows=t.nodes[a].val.rows
+                let cols=t.nodes[a].val.cols
+                for r in 0..rows {
+                    for j in 0..cols {
+                        let g=t.nodes[i].grad.data[j*rows+r]
+                        t.nodes[a].grad.data[r*cols+j]+=g
+                    }
+                }
+            }
+            .Causal => {
+                let n=t.nodes[a].val.rows
+                for r in 0..n {
+                    let dot:f32=0.0
+                    for j in 0..=r {
+                        let p=t.nodes[i].val.data[r*n+j]
+                        let g=t.nodes[i].grad.data[r*n+j]
+                        dot+=p*g
+                    }
+                    for j in 0..=r {
+                        let p=t.nodes[i].val.data[r*n+j]
+                        let g=t.nodes[i].grad.data[r*n+j]
+                        t.nodes[a].grad.data[r*n+j]+=p*(g-dot)
+                    }
+                }
+            }
+            .SliceCols => {
+                let start=b
+                let cols=t.nodes[a].val.cols
+                let width=t.nodes[i].val.cols
+                for r in 0..t.nodes[i].val.rows {
+                    for j in 0..width {
+                        let g=t.nodes[i].grad.data[r*width+j]
+                        t.nodes[a].grad.data[r*cols+start+j]+=g
+                    }
+                }
+            }
+            .ConcatCols => {
+                let left=t.nodes[a].val.cols
+                let right=t.nodes[b].val.cols
+                let cols=left+right
+                for r in 0..t.nodes[i].val.rows {
+                    for j in 0..left {
+                        let g=t.nodes[i].grad.data[r*cols+j]
+                        t.nodes[a].grad.data[r*left+j]+=g
+                    }
+                    for j in 0..right {
+                        let g=t.nodes[i].grad.data[r*cols+left+j]
+                        t.nodes[b].grad.data[r*right+j]+=g
+                    }
+                }
+            }
+            .Relu => {
+                for j in 0..t.nodes[i].grad.data.len() {
+                    let g=t.nodes[i].grad.data[j]
+                    if t.nodes[a].val.data[j]>0.0 {t.nodes[a].grad.data[j]+=g}
+                }
+            }
+            .Nll => {
+                let rows=t.nodes[a].val.rows
+                let cols=t.nodes[a].val.cols
+                let factor=t.nodes[i].grad.data[0]/rows.to_f32()
+                for r in 0..rows {
+                    let norm=lse32(t.nodes[a].val,r)
+                    let label=t.nodes[i].labels[r]
+                    for j in 0..cols {
+                        let prob=(t.nodes[a].val.data[r*cols+j]-norm).exp()
+                        let target:f32=if j==label {1.0} else {0.0}
+                        t.nodes[a].grad.data[r*cols+j]+=factor*(prob-target)
+                    }
+                }
+            }
+        }
+    }
+}
+pub fn duplicate32(a:Tensor32) -> Tensor32 {
+    let out=zero32(a.rows,a.cols)
+    for j in 0..a.data.len() {out.data[j]=a.data[j]}
+    out
+}
+pub fn one_hot32(ids:[u64],vocab:u64) -> Tensor32 {
+    let z=zero32(ids.len(),vocab)
+    for i in 0..ids.len() {
+        assert ids[i]<vocab
+        z.data[i*vocab+ids[i]]=1.0
+    }
+    z
+}
+pub fn graph_multihead32(mut t:Tape32,q:u64,k:u64,v:u64,heads:u64) -> u64 {
+    let cols=t.nodes[q].val.cols
+    assert heads>0 && cols%heads==0
+    let dim=cols/heads
+    let factor:f32=1.0/dim.to_f32().sqrt()
+    let assembled:u64=0
+    for h in 0..heads {
+        let qs=t.slice_cols(q,h*dim,dim)
+        let ks=t.slice_cols(k,h*dim,dim)
+        let vs=t.slice_cols(v,h*dim,dim)
+        let kt=t.transpose(ks)
+        let raw=t.mm(qs,kt)
+        let scale=zero32(t.nodes[raw].val.rows,t.nodes[raw].val.cols)
+        for j in 0..scale.data.len() {scale.data[j]=factor}
+        let sc=t.leaf(move scale)
+        let scores=t.mul(raw,sc)
+        let p=t.causal(scores)
+        let context=t.mm(p,vs)
+        assembled=if h==0 {context} else {t.concat_cols(assembled,context)}
+    }
+    assembled
+}
+pub fn v4_graph(mut t:Tape32,x:u64,ids:Vec<u64>,c:V3Config) -> u64 {
+    let embed=t.mm(x,ids[0])
+    let pos=zero32(t.nodes[x].val.rows,c.base.width)
+    for i in 0..pos.rows {
+        for j in 0..pos.cols {pos.data[i*pos.cols+j]=0.002*(i+1).to_f32()*(j+1).to_f32()}
+    }
+    let posid=t.leaf(move pos)
+    let h=t.add(embed,posid)
+    let n1=t.rms(h)
+    let q=t.mm(n1,ids[1])
+    let k=t.mm(n1,ids[2])
+    let v=t.mm(n1,ids[3])
+    let context=graph_multihead32(mut t,q,k,v,c.heads)
+    let p=t.mm(context,ids[4])
+    let h1=t.add(h,p)
+    let n2=t.rms(h1)
+    let ff=t.mm(n2,ids[5])
+    let act=t.relu(ff)
+    let ff2=t.mm(act,ids[6])
+    let h2=t.add(h1,ff2)
+    let n3=t.rms(h2)
+    t.mm(n3,ids[7])
+}
+pub struct Adam32 {
+    m:Tensor32
+    v:Tensor32
+    b1:f32
+    b2:f32
+}
+pub fn Adam32.new(rows:u64,cols:u64) -> Adam32 {
+    Adam32{m:zero32(rows,cols),v:zero32(rows,cols),b1:1.0,b2:1.0}
+}
+pub fn Adam32.update(mut a:Adam32,mut p:Tensor32,g:Tensor32,lr:f32) {
+    assert p.rows==g.rows && p.cols==g.cols && p.rows==a.m.rows && p.cols==a.m.cols
+    a.b1*=0.9
+    a.b2*=0.999
+    for i in 0..p.data.len() {
+        let d=g.data[i]
+        assert d.is_finite()
+        a.m.data[i]=0.9*a.m.data[i]+0.1*d
+        a.v.data[i]=0.999*a.v.data[i]+0.001*d*d
+        let mc=a.m.data[i]/(1.0-a.b1)
+        let vc=a.v.data[i]/(1.0-a.b2)
+        p.data[i]-=lr*mc/(vc.sqrt()+0.00000001)
+    }
+}
+pub fn sgd32(mut p:Tensor32,g:Tensor32,lr:f32) {
+    assert p.rows==g.rows && p.cols==g.cols
+    for i in 0..p.data.len() {
+        assert g.data[i].is_finite()
+        p.data[i]-=lr*g.data[i]
+    }
+}
+test "FP32 tape shared-parent gradients reset and true optimizer storage" {
+    let t=Tape32.new()
+    let p=zero32(1,2)
+    p.data[0]=2.0
+    p.data[1]=3.0
+    let x=t.leaf(move p)
+    let y=t.mul(x,x)
+    let w=zero32(2,1)
+    w.data[0]=1.0
+    w.data[1]=1.0
+    let b=t.leaf(move w)
+    let z=t.mm(y,b)
+    t.backward(z)
+    assert t.nodes[x].grad.data[0]==4.0 && t.nodes[x].grad.data[1]==6.0
+    t.backward(z)
+    assert t.nodes[x].grad.data[1]==6.0
+    let param=zero32(1,1)
+    param.data[0]=1.0
+    let grad=zero32(1,1)
+    grad.data[0]=0.1
+    let a=Adam32.new(1,1)
+    a.update(mut param,grad,0.01)
+    assert (param.data[0]-0.99).abs()<0.000001
+    sgd32(mut param,grad,0.1)
+    assert (param.data[0]-0.98).abs()<0.000001
+    assert std.mem.size_of<f32>()==4 && std.mem.size_of<f64>()==8
+}
+

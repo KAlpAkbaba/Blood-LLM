@@ -1,0 +1,1203 @@
+namespace aktivra
+
+
+pub struct Tensor {
+    rows: u64
+    cols: u64
+    data: Vec<f64>
+}
+
+pub fn zeros(rows: u64, cols: u64) -> Tensor {
+    assert rows > 0 && cols > 0
+    Tensor { rows, cols, data: Vec.filled<f64>(rows * cols, 0.0) }
+}
+
+pub fn tensor(rows: u64, cols: u64, data: [f64]) -> Tensor {
+    assert data.len() == rows * cols
+    let output = zeros(rows, cols)
+    for i in 0..data.len() {
+        assert data[i].is_finite()
+        output.data[i] = data[i]
+    }
+    output
+}
+
+pub fn same(a: Tensor, b: Tensor) -> bool {
+    a.rows == b.rows && a.cols == b.cols
+}
+
+pub fn matmul(a: Tensor, b: Tensor) -> Tensor {
+    assert a.cols == b.rows
+    let c = zeros(a.rows, b.cols)
+    for i in 0..a.rows {
+        for k in 0..a.cols {
+            let av=a.data[i*a.cols+k]
+            for j in 0..b.cols {
+                c.data[i*b.cols+j] += av*b.data[k*b.cols+j]
+            }
+        }
+    }
+    c
+}
+
+pub fn plus(a: Tensor, b: Tensor) -> Tensor {
+    assert same(a,b)
+    let c = zeros(a.rows,a.cols)
+    for i in 0..a.data.len() {
+        c.data[i] = a.data[i] + b.data[i]
+    }
+    c
+}
+
+pub fn relu_tensor(x:Tensor) -> Tensor {
+    let c=zeros(x.rows,x.cols)
+    for i in 0..x.data.len() {
+        let z=x.data[i]
+        c.data[i] = if z > 0.0 { z } else { 0.0 }
+    }
+    c
+}
+
+pub fn copied(x:Tensor) -> Tensor {
+    tensor(x.rows,x.cols,x.data.view_of())
+}
+
+pub fn rms_scale(x:Tensor,row:u64) -> f64 {
+    let squares:f64=0.0
+    for j in 0..x.cols {
+        let a=x.data[row*x.cols+j]
+        squares += a*a
+    }
+    (squares/x.cols.to_f64()+0.00001).sqrt()
+}
+
+pub fn rms_norm(x:Tensor) -> Tensor {
+    let y=zeros(x.rows,x.cols)
+    for i in 0..x.rows {
+        let scale=rms_scale(x,i)
+        for j in 0..x.cols {
+            y.data[i*x.cols+j]=x.data[i*x.cols+j]/scale
+        }
+    }
+    y
+}
+
+@derive(Copy)
+pub struct StableConfig {
+    vocab:u64
+    width:u64
+    hidden:u64
+    layers:u64
+    heads:u64
+    batch:u64
+    lr:f64
+}
+
+priv fn stable_shape(c:StableConfig,l:u64) -> (u64,u64) {
+    if l==0 {(c.vocab,c.width)} else if l==6*c.layers+1 {(c.width,c.vocab)} else {
+        let offset=(l-1)%6
+        if offset==4 {(c.width,c.hidden)} else if offset==5 {(c.hidden,c.width)} else {(c.width,c.width)}
+    }
+}
+
+pub struct StableKv {
+    c:StableConfig
+    keys:Vec<Tensor>
+    values:Vec<Tensor>
+    len:u64
+    limit:u64
+}
+
+priv fn rowreuse_prefill_mm(a:Tensor,b:Tensor)->Tensor {
+    assert a.cols==b.rows
+    if a.rows<16 || a.cols<176 || b.cols<176 {return matmul(a,b)}
+    let c=zeros(a.rows,b.cols)
+    let blocks=a.rows/4
+    for block in 0..blocks {
+        let i=block*4
+        let a0=(i+0)*a.cols
+        let c0=(i+0)*b.cols
+        let a1=(i+1)*a.cols
+        let c1=(i+1)*b.cols
+        let a2=(i+2)*a.cols
+        let c2=(i+2)*b.cols
+        let a3=(i+3)*a.cols
+        let c3=(i+3)*b.cols
+        for k in 0..a.cols {
+            let av0=a.data[a0+k]
+            let av1=a.data[a1+k]
+            let av2=a.data[a2+k]
+            let av3=a.data[a3+k]
+            let base=k*b.cols
+            for j in 0..b.cols {
+                let bv=b.data[base+j]
+                c.data[c0+j]+=av0*bv
+                c.data[c1+j]+=av1*bv
+                c.data[c2+j]+=av2*bv
+                c.data[c3+j]+=av3*bv
+            }
+        }
+    }
+    let pairs=a.rows/2
+    for pair in (blocks*2)..pairs {
+        let i=pair*2
+        let a0=i*a.cols
+        let a1=a0+a.cols
+        let c0=i*b.cols
+        let c1=c0+b.cols
+        for k in 0..a.cols {
+            let av0=a.data[a0+k]
+            let av1=a.data[a1+k]
+            let base=k*b.cols
+            for j in 0..b.cols {
+                let bv=b.data[base+j]
+                c.data[c0+j]+=av0*bv
+                c.data[c1+j]+=av1*bv
+            }
+        }
+    }
+    for i in (pairs*2)..a.rows {
+        for k in 0..a.cols {
+            let av=a.data[i*a.cols+k]
+            for j in 0..b.cols {c.data[i*b.cols+j]+=av*b.data[k*b.cols+j]}
+        }
+    }
+    c
+}
+
+priv fn new10(c:StableConfig)->StableKv{
+assert c.vocab==259 && c.width==640 && c.layers==3 && c.heads==8 && c.hidden==1280
+StableKv{c,keys:[],values:[],len:0,limit:64}
+}
+
+priv struct PackedWeights10 { p:Vec<Tensor> }
+
+@derive(Copy)
+priv struct MathIrShape { r:u64,c:u64 }
+
+@derive(Copy)
+priv struct MathIrNode { op:u64,x:u64,y:u64,z:u64 }
+
+priv fn mathir_input_shapes(m:u64,d:u64,h:u64,vocab:u64,layers:u64)->Vec<MathIrShape>{
+ let s:Vec<MathIrShape>=[MathIrShape{r:m,c:d}]
+ for l in 0..layers{
+  for i in 0..4u64{s.push(MathIrShape{r:d,c:d})}
+  s.push(MathIrShape{r:d,c:h});s.push(MathIrShape{r:h,c:d})
+ }
+ s.push(MathIrShape{r:d,c:vocab});s
+}
+
+priv fn mathir_eqshape(a:MathIrShape,b:MathIrShape)->bool{a.r==b.r && a.c==b.c}
+
+priv fn mathir_infer(p:Vec<MathIrNode>,initial:Vec<MathIrShape>,heads:u64)->Option<Vec<MathIrShape>>{
+ if heads==0 || heads>8 || p.len()==0 || p.len()>64 || initial.len()>26{return .None}
+ let s=initial.clone()
+ for sh in s{if sh.r==0 || sh.c==0 || sh.r>1280 || sh.c>1280{return .None}}
+ for n in p{
+  if n.x>=s.len(){return .None};let a=s[n.x]
+  if n.op==1 || n.op==5{if n.y!=0 || n.z!=0{return .None};s.push(a)}
+  else{
+   if n.y>=s.len(){return .None};let b=s[n.y]
+   if n.op==2{if a.c!=b.r || n.z!=0{return .None};s.push(MathIrShape{r:a.r,c:b.c})}
+   else if n.op==4{if !mathir_eqshape(a,b) || n.z!=0{return .None};s.push(a)}
+   else if n.op==3{if n.z>=s.len() || !mathir_eqshape(a,b) || !mathir_eqshape(a,s[n.z]) || a.c%heads!=0{return .None};s.push(a)}
+   else{return .None}
+  }
+ }
+ .Some(s)
+}
+
+priv fn mathir_backend(n:MathIrNode,m:u64,ty:MathIrShape,final_weight:u64)->u64{
+ if n.op==1{return 1};if n.op==2{if n.y==final_weight{return 9};if (n.y-1)%6==4{return 3};if (n.y-1)%6==5{return 4};return 2}
+ if n.op==3{if m==64{return 6};return 5};if n.op==4{return 7};if n.op==5{return 8};0
+}
+
+pub struct ByteTokenizer {
+    symbols:Vec<u8>
+    lookup:Vec<u64>
+}
+
+pub fn ByteTokenizer.encode(tok:ByteTokenizer,doc:str,add_eos:bool) -> Vec<u64> {
+    let ids:Vec<u64>=[0]
+    for i in 0..doc.len() { ids.push(tok.lookup[doc.byte(i).to_u64()]) }
+    if add_eos { ids.push(1) }
+    ids
+}
+
+pub fn full_byte_tokenizer() -> ByteTokenizer {
+    let symbols:Vec<u8>=[]
+    let lookup:Vec<u64>=[]
+    for i in 0..256u64 {symbols.push(i.to_u8());lookup.push(i+3)}
+    ByteTokenizer{symbols:move symbols,lookup:move lookup}
+}
+
+priv fn online_best(z:Tensor)->u64{let row=z.rows-1;let best=0u64;for j in 1..z.cols{if z.data[row*z.cols+j]>z.data[row*z.cols+best]{best=j}};best}
+
+priv fn cpu10_load_packed(c:StableConfig)->PackedWeights10 needs {std.sys.Fs} fails {std.sys.IoError}{
+let data=std.sys.Fs.read_regular_bounded("model.blmd",243886792)?
+assert data.len()==243886792 && data.view_of()[0..8]==b"BLDV12D\0"
+let expected:Vec<u64>=[12,64,259,640,1280,3,8,2,c.lr.to_bits(),32,64,1797744595,256,10161920,64]
+for i in 0..expected.len(){assert std.bytes.load_u64_le(data.view_of(),8+8*i)==expected[i]}
+for i in 0..256u64{assert data.byte(128+i)==i.to_u8()}
+assert std.hash.crc32c(data.view_of()[0..data.len()-8]).to_u64()==std.bytes.load_u64_le(data.view_of(),data.len()-8)
+let w:Vec<Tensor>=[];let at=384u64
+for l in 0..20u64{
+let (rows,cols)=stable_shape(c,l);let p=zeros(rows,cols)
+for j in 0..p.data.len(){
+let x=std.f64.from_bits(std.bytes.load_u64_le(data.view_of(),at));let m=std.f64.from_bits(std.bytes.load_u64_le(data.view_of(),at+8));let q=std.f64.from_bits(std.bytes.load_u64_le(data.view_of(),at+16));assert x.is_finite() && m.is_finite() && q.is_finite() && q>=0.0
+let dst=if l>=1 && l<=18{((j%cols)/8*rows+j/cols)*8+j%8}else{j};p.data[dst]=x;at+=24
+}
+let b1=std.f64.from_bits(std.bytes.load_u64_le(data.view_of(),at));let b2=std.f64.from_bits(std.bytes.load_u64_le(data.view_of(),at+8));assert b1.is_finite() && b2.is_finite() && b1>=0.0 && b1<=1.0 && b2>=0.0 && b2<=1.0;at+=16
+w.push(move p)
+}
+assert at==data.len()-8;PackedWeights10{p:w}
+}
+
+priv fn graph10_activation(id:u64)->u64{if id==0{return 0};assert id>=20;id-19}
+
+priv fn graph10_load(b:[u8],m:u64)->Option<Vec<MathIrNode>>{
+ if b.len()!=2200 || b[0..8]!=b"BLMATHP1"{return .None}
+ let wanted=[m,640u64,1280u64,259u64,3u64,8u64,38u64]
+ for i in 0..7u64{if std.bytes.load_u64_le(b,8+8*i)!=wanted[i]{return .None}}
+ if std.hash.crc32c(b[0..b.len()-8]).to_u64()!=std.bytes.load_u64_le(b,b.len()-8){return .None}
+ let plan:Vec<MathIrNode>=[];let att=0u64
+ for i in 0..38u64{
+  let at=64+56*i;let n=MathIrNode{op:std.bytes.load_u64_le(b,at),x:std.bytes.load_u64_le(b,at+8),y:std.bytes.load_u64_le(b,at+16),z:std.bytes.load_u64_le(b,at+24)}
+  if n.x!=0 && n.x<20{return .None}
+  if n.op==2 && (n.y==0 || n.y>=20){return .None}
+  if (n.op==3 || n.op==4) && n.y!=0 && n.y<20{return .None}
+  if n.op==3{if n.z!=0 && n.z<20{return .None};att+=1}
+  plan.push(n)
+ }
+ if att!=3{return .None}
+ let .Some(types)=mathir_infer(plan,mathir_input_shapes(m,640,1280,259,3),8) else{return .None}
+ if types[57].r!=m || types[57].c!=259{return .None}
+ for i in 0..38u64{
+  let at=64+56*i;let t=types[20+i]
+  if std.bytes.load_u64_le(b,at+32)!=t.r || std.bytes.load_u64_le(b,at+40)!=t.c || std.bytes.load_u64_le(b,at+48)!=mathir_backend(plan[i],m,t,19){return .None}
+ }
+ .Some(plan)
+}
+
+priv fn graph10_refs(n:MathIrNode)->Vec<u64>{
+ let r:Vec<u64>=[graph10_activation(n.x)]
+ if n.op==3{r.push(graph10_activation(n.y));r.push(graph10_activation(n.z))}
+ else if n.op==4{r.push(graph10_activation(n.y))}
+ r
+}
+
+pub struct PureQK64Work {q:Tensor,k:Tensor,begin_ns:u64,end_ns:u64}
+
+pub struct PureV64Work {v:Tensor,begin_ns:u64,end_ns:u64}
+
+priv fn pure_packed64_mm(a:Tensor,b:Tensor)->Tensor{
+ assert a.rows==64 && a.cols==640 && b.rows==640 && b.cols==640
+ assert a.data.len()==64*640 && b.data.len()==640*640
+ let c=zeros(64,640)
+ for block in 0..16u64{let i=block*4
+  for panel in 0..80u64{let j=panel*8
+   let c00=std.simd.f64x4.splat(0.0);let c01=std.simd.f64x4.splat(0.0);let c10=std.simd.f64x4.splat(0.0);let c11=std.simd.f64x4.splat(0.0)
+   let c20=std.simd.f64x4.splat(0.0);let c21=std.simd.f64x4.splat(0.0);let c30=std.simd.f64x4.splat(0.0);let c31=std.simd.f64x4.splat(0.0)
+   for k in 0..640u64{
+    let base=(panel*640+k)*8
+    let b0=std.simd.f64x4.load_slice(b.data.view_of(),base);let b1=std.simd.f64x4.load_slice(b.data.view_of(),base+4)
+    let a0=std.simd.f64x4.splat(a.data[(i+0)*640+k]);c00=std.simd.f64x4.fma(a0,b0,c00);c01=std.simd.f64x4.fma(a0,b1,c01)
+    let a1=std.simd.f64x4.splat(a.data[(i+1)*640+k]);c10=std.simd.f64x4.fma(a1,b0,c10);c11=std.simd.f64x4.fma(a1,b1,c11)
+    let a2=std.simd.f64x4.splat(a.data[(i+2)*640+k]);c20=std.simd.f64x4.fma(a2,b0,c20);c21=std.simd.f64x4.fma(a2,b1,c21)
+    let a3=std.simd.f64x4.splat(a.data[(i+3)*640+k]);c30=std.simd.f64x4.fma(a3,b0,c30);c31=std.simd.f64x4.fma(a3,b1,c31)
+   }
+   std.simd.f64x4.store_slice(c00,mut c.data,(i+0)*640+j);std.simd.f64x4.store_slice(c01,mut c.data,(i+0)*640+j+4)
+   std.simd.f64x4.store_slice(c10,mut c.data,(i+1)*640+j);std.simd.f64x4.store_slice(c11,mut c.data,(i+1)*640+j+4)
+   std.simd.f64x4.store_slice(c20,mut c.data,(i+2)*640+j);std.simd.f64x4.store_slice(c21,mut c.data,(i+2)*640+j+4)
+   std.simd.f64x4.store_slice(c30,mut c.data,(i+3)*640+j);std.simd.f64x4.store_slice(c31,mut c.data,(i+3)*640+j+4)
+  }
+ }
+ c
+}
+
+priv fn packed_qk64_worker(a:Tensor,wq:Tensor,wk:Tensor)->PureQK64Work{
+ let start=std.perf.now_ns();let q=pure_packed64_mm(a,wq);let k=pure_packed64_mm(a,wk)
+ PureQK64Work{q:move q,k:move k,begin_ns:start,end_ns:std.perf.now_ns()}
+}
+
+priv fn packed_v64_worker(a:Tensor,wv:Tensor)->PureV64Work{
+ let start=std.perf.now_ns();let v=pure_packed64_mm(a,wv)
+ PureV64Work{v:move v,begin_ns:start,end_ns:std.perf.now_ns()}
+}
+
+priv fn packed_qkv64_parallel(a:Tensor,wq:Tensor,wk:Tensor,wv:Tensor)->(Tensor,Tensor,Tensor,bool) needs {std.tasks.Tasks}{
+ let (p,q)=scope(max_concurrency = 2){
+  let x=fork{packed_qk64_worker(a,wq,wk)}
+  let y=fork{packed_v64_worker(a,wv)}
+  (std.tasks.Task.join_ok(move x),std.tasks.Task.join_ok(move y))
+ }
+ let overlap=p.begin_ns<q.end_ns && q.begin_ns<p.end_ns
+ (move p.q,move p.k,move q.v,overlap)
+}
+
+priv fn pure_panel_rows(a:Tensor,b:Tensor,first:u64,last:u64)->Tensor{
+ assert a.rows==64 && a.cols==b.rows && ((a.cols==640 && (b.cols==640 || b.cols==1280)) || (a.cols==1280 && b.cols==640))
+ assert (first==0 && (last==32 || last==64)) || (first==32 && last==64)
+ assert a.data.len()==64*a.cols && b.data.len()==b.rows*b.cols
+ let c=zeros(last-first,b.cols);let kdim=a.cols;let ndim=b.cols
+ for block in 0..(last-first)/4{let i=block*4;let src=first+i
+  for panel in 0..ndim/8{let j=panel*8
+   let c00=std.simd.f64x4.splat(0.0);let c01=std.simd.f64x4.splat(0.0);let c10=std.simd.f64x4.splat(0.0);let c11=std.simd.f64x4.splat(0.0)
+   let c20=std.simd.f64x4.splat(0.0);let c21=std.simd.f64x4.splat(0.0);let c30=std.simd.f64x4.splat(0.0);let c31=std.simd.f64x4.splat(0.0)
+   for k in 0..kdim{
+    let base=(panel*kdim+k)*8
+    let b0=std.simd.f64x4.load_slice(b.data.view_of(),base);let b1=std.simd.f64x4.load_slice(b.data.view_of(),base+4)
+    let a0=std.simd.f64x4.splat(a.data[(src+0)*kdim+k]);c00=std.simd.f64x4.fma(a0,b0,c00);c01=std.simd.f64x4.fma(a0,b1,c01)
+    let a1=std.simd.f64x4.splat(a.data[(src+1)*kdim+k]);c10=std.simd.f64x4.fma(a1,b0,c10);c11=std.simd.f64x4.fma(a1,b1,c11)
+    let a2=std.simd.f64x4.splat(a.data[(src+2)*kdim+k]);c20=std.simd.f64x4.fma(a2,b0,c20);c21=std.simd.f64x4.fma(a2,b1,c21)
+    let a3=std.simd.f64x4.splat(a.data[(src+3)*kdim+k]);c30=std.simd.f64x4.fma(a3,b0,c30);c31=std.simd.f64x4.fma(a3,b1,c31)
+   }
+   std.simd.f64x4.store_slice(c00,mut c.data,(i+0)*ndim+j);std.simd.f64x4.store_slice(c01,mut c.data,(i+0)*ndim+j+4)
+   std.simd.f64x4.store_slice(c10,mut c.data,(i+1)*ndim+j);std.simd.f64x4.store_slice(c11,mut c.data,(i+1)*ndim+j+4)
+   std.simd.f64x4.store_slice(c20,mut c.data,(i+2)*ndim+j);std.simd.f64x4.store_slice(c21,mut c.data,(i+2)*ndim+j+4)
+   std.simd.f64x4.store_slice(c30,mut c.data,(i+3)*ndim+j);std.simd.f64x4.store_slice(c31,mut c.data,(i+3)*ndim+j+4)
+  }
+ }
+ c
+}
+
+priv fn pure_join_rows(a:Tensor,b:Tensor)->Tensor{
+ assert a.rows==32 && b.rows==32 && a.cols==b.cols;let z=zeros(64,a.cols)
+ for i in 0..a.data.len(){z.data[i]=a.data[i];z.data[a.data.len()+i]=b.data[i]}
+ z
+}
+
+priv fn pure_panel_worker(a:Tensor,b:Tensor,first:u64,last:u64)->PureV64Work{
+ let t=std.perf.now_ns();let v=pure_panel_rows(a,b,first,last);PureV64Work{v:move v,begin_ns:t,end_ns:std.perf.now_ns()}
+}
+
+priv fn balanced_mm64(a:Tensor,b:Tensor)->(Tensor,bool) needs {std.tasks.Tasks}{
+ let (p,q)=scope(max_concurrency = 2){
+  let x=fork{pure_panel_worker(a,b,0,32)}
+  let y=fork{pure_panel_worker(a,b,32,64)}
+  (std.tasks.Task.join_ok(move x),std.tasks.Task.join_ok(move y))
+ }
+ (pure_join_rows(p.v,q.v),p.begin_ns<q.end_ns && q.begin_ns<p.end_ns)
+}
+
+priv fn StableKv.graph10_allpure64(mut s:StableKv,ids:[u64],weights:PackedWeights10,p:Vec<MathIrNode>)->Option<Tensor> needs {std.tasks.Tasks}{
+ let w=weights.p;let m=ids.len()
+ if s.len!=0 || m!=64 || m>s.limit || w.len()!=20 || p.len()!=38{return .None}
+ assert std.tasks.Tasks.width()==2
+ let c=s.c;let h=zeros(m,c.width)
+ for i in 0..m{if ids[i]>=c.vocab{return .None};for j in 0..c.width{h.data[i*c.width+j]=w[0].data[ids[i]*c.width+j]+0.002*(i+1).to_f64()*(j+1).to_f64()}}
+ let a:Vec<Tensor>=[move h];let uses=Vec.filled<u64>(39,0);for n in p{for j in graph10_refs(n){uses[j]+=1}};uses[38]+=1
+ let ix=0u64;let groups=0u64
+ while ix<38{
+  assert a.len()==ix+1
+  let n=p[ix];let x=graph10_activation(n.x)
+  if n.op==2 && n.y<19 && (n.y-1)%6==0{
+   if ix+2>=38{return .None}
+   let kn=p[ix+1];let vn=p[ix+2]
+   if kn.op!=2 || vn.op!=2 || kn.y!=n.y+1 || vn.y!=n.y+2 || kn.x!=n.x || vn.x!=n.x || uses[x]<3{return .None}
+   let (q,k,v,_)=packed_qkv64_parallel(a[x],w[n.y],w[kn.y],w[vn.y])
+   a.push(move q);a.push(move k);a.push(move v)
+   uses[x]-=3;if uses[x]==0{a[x].data=[]}
+   ix+=3;groups+=1
+  }else{
+   if n.op==2 && n.y<19 && (n.y-1)%6<3{return .None}
+   let v=if n.op==1{rms_norm(a[x])}
+   else if n.op==2{if n.y==19{rowreuse_prefill_mm(a[x],w[n.y])}else{let (z,_)=balanced_mm64(a[x],w[n.y]);z}}
+   else if n.op==3{let k=graph10_activation(n.y);let z=graph10_activation(n.z);s.keys.push(copied(a[k]));s.values.push(copied(a[z]));compiler_attention10_fused(a[x],a[k],a[z],c.heads)}
+   else if n.op==4{plus(a[x],a[graph10_activation(n.y)])}else{assert n.op==5;relu_tensor(a[x])}
+   a.push(move v)
+   for j in graph10_refs(n){assert uses[j]>0;uses[j]-=1;if uses[j]==0{a[j].data=[]}}
+   ix+=1
+  }
+ }
+ assert groups==3 && s.keys.len()==3 && s.values.len()==3
+ for i in 0..38u64{assert uses[i]==0 && a[i].data.len()==0}
+ s.len=m;.Some(copied(a[38]))
+}
+
+priv fn graph10_allpure64_entry(proof:bool) needs {std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.tasks.Tasks} fails {std.sys.IoError}{
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005}
+ let w=cpu10_load_packed(c)?;let tok=full_byte_tokenizer();let b=std.sys.Fs.read_regular_bounded("math-plan-64.bin",4096)?
+ let .Some(p)=graph10_load(b.view_of(),64) else{assert false;return}
+ let pre=tok.encode("The quiet morning light falls across the river.",false)
+ for i in pre.len()..64u64{pre.push((i*17+3)%259)}
+ for trial in 0..(if proof{1u64}else{7u64}){
+  let start=std.sys.Clock.now();let g=new10(c);let p0=std.sys.Clock.now()
+  let .Some(y)=g.graph10_allpure64(pre.view_of(),w,p) else{assert false;return};let p1=std.sys.Clock.now()
+  let next=online_best(y);let a=std.sys.Clock.now()
+  if proof{let data:Vec<u8>=[];for x in y.data{data.push_u64_le(x.to_bits())};let ids:Vec<u8>=[];for x in pre{ids.push_u64_le(x)};ids.push_u64_le(next);std.sys.Fs.write_atomic("graph-allpure64-logits.bin",data.view_of())?;std.sys.Fs.write_atomic("graph-allpure64-ids.bin",ids.view_of())?}
+  else if trial>0{std.sys.Stdio.write_out("CPU10,64,$trial,${p1-p0},${a-start},0,0\n")?}
+ }
+}
+
+priv fn graph10_allpure64_holdout() needs {std.sys.Fs,std.sys.Stdio,std.tasks.Tasks} fails {std.sys.IoError}{
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?
+ let b=std.sys.Fs.read_regular_bounded("math-plan-64.bin",4096)?;let .Some(p)=graph10_load(b.view_of(),64) else{assert false;return}
+ for i in 0..4u64{
+  let raw=std.sys.Fs.read_regular_bounded("holdout-$i.txt",4096)?
+  let data:Vec<u8>=[];let at=0u64
+  while at<raw.len(){
+   let count=if raw.len()-at>64{64u64}else{raw.len()-at}
+   let seq:Vec<u64>=[0];for j in 0..count-1{seq.push(raw.view_of()[at+j].to_u64()+3)};for j in count..64u64{seq.push(0)}
+   let g=new10(c);let .Some(y)=g.graph10_allpure64(seq.view_of(),w,p) else{assert false;return}
+   assert y.rows==64 && y.cols==259
+   for j in 0..count*259{data.push_u64_le(y.data[j].to_bits())}
+   at+=count
+  }
+  assert data.len()==raw.len()*259*8;std.sys.Fs.write_atomic("allpure64-quality-$i.bin",data.view_of())?
+ }
+}
+
+// Generated fused QK -> scale -> causal softmax -> AV, strict FP64.
+pub fn compiler_attention10_fused(q:Tensor,k:Tensor,v:Tensor,heads:u64)->Tensor {
+    assert same(q,k) && same(q,v) && q.rows==64 && q.cols==640 && heads==8
+    assert q.data.len()==q.rows*q.cols && k.data.len()==q.data.len() && v.data.len()==q.data.len()
+    
+    let width=q.cols/heads
+    let out=zeros(q.rows,q.cols)
+    let scale=1.0/width.to_f64().sqrt()
+    for head in 0..heads {
+        let offset=head*width
+        let kt=zeros(width,k.rows)
+        for i in 0..k.rows {
+            for j in 0..width {kt.data[j*k.rows+i]=k.data[i*k.cols+offset+j]}
+        }
+        let score=zeros(1,q.rows)
+        for i in 0..q.rows{
+            let p=0u64
+            while p+16<=i+1{
+                let z0=std.simd.f64x4.splat(0.0);let z1=std.simd.f64x4.splat(0.0);let z2=std.simd.f64x4.splat(0.0);let z3=std.simd.f64x4.splat(0.0)
+                for j in 0..width{
+                    let aa=std.simd.f64x4.splat(q.data[i*q.cols+offset+j])
+                    z0=std.simd.f64x4.add(z0,std.simd.f64x4.mul(aa,std.simd.f64x4.load_slice(kt.data.view_of(),j*q.rows+p+0)))
+                    z1=std.simd.f64x4.add(z1,std.simd.f64x4.mul(aa,std.simd.f64x4.load_slice(kt.data.view_of(),j*q.rows+p+4)))
+                    z2=std.simd.f64x4.add(z2,std.simd.f64x4.mul(aa,std.simd.f64x4.load_slice(kt.data.view_of(),j*q.rows+p+8)))
+                    z3=std.simd.f64x4.add(z3,std.simd.f64x4.mul(aa,std.simd.f64x4.load_slice(kt.data.view_of(),j*q.rows+p+12)))
+                }
+                std.simd.f64x4.store_slice(z0,mut score.data,p+0)
+                std.simd.f64x4.store_slice(z1,mut score.data,p+4)
+                std.simd.f64x4.store_slice(z2,mut score.data,p+8)
+                std.simd.f64x4.store_slice(z3,mut score.data,p+12)
+                p+=16
+            }
+            while p+4<=i+1{
+                let z=std.simd.f64x4.splat(0.0)
+                for j in 0..width{
+                    let aa=std.simd.f64x4.splat(q.data[i*q.cols+offset+j])
+                    let kv=std.simd.f64x4.load_slice(kt.data.view_of(),j*q.rows+p)
+                    z=std.simd.f64x4.add(z,std.simd.f64x4.mul(aa,kv))
+                }
+                std.simd.f64x4.store_slice(z,mut score.data,p)
+                p+=4
+            }
+            while p<=i{
+                let z:f64=0.0
+                for j in 0..width{z+=q.data[i*q.cols+offset+j]*kt.data[j*q.rows+p]}
+                score.data[p]=z;p+=1
+            }
+            for p in 0..=i{score.data[p]*=scale}
+            let peak=score.data[0]
+            for j in 0..=i{if score.data[j]>peak{peak=score.data[j]}}
+            let sum:f64=0.0
+            for j in 0..=i{let val=(score.data[j]-peak).exp();score.data[j]=val;sum+=val}
+            for j in 0..=i{score.data[j]/=sum}
+            let dest=i*q.cols+offset
+            let j=0u64
+            while j+16<=width{
+                let z0=std.simd.f64x4.splat(0.0);let z1=std.simd.f64x4.splat(0.0);let z2=std.simd.f64x4.splat(0.0);let z3=std.simd.f64x4.splat(0.0)
+                for p in 0..=i{
+                    let aa=std.simd.f64x4.splat(score.data[p])
+                    z0=std.simd.f64x4.add(z0,std.simd.f64x4.mul(aa,std.simd.f64x4.load_slice(v.data.view_of(),p*v.cols+offset+j+0)))
+                    z1=std.simd.f64x4.add(z1,std.simd.f64x4.mul(aa,std.simd.f64x4.load_slice(v.data.view_of(),p*v.cols+offset+j+4)))
+                    z2=std.simd.f64x4.add(z2,std.simd.f64x4.mul(aa,std.simd.f64x4.load_slice(v.data.view_of(),p*v.cols+offset+j+8)))
+                    z3=std.simd.f64x4.add(z3,std.simd.f64x4.mul(aa,std.simd.f64x4.load_slice(v.data.view_of(),p*v.cols+offset+j+12)))
+                }
+                std.simd.f64x4.store_slice(z0,mut out.data,dest+j+0)
+                std.simd.f64x4.store_slice(z1,mut out.data,dest+j+4)
+                std.simd.f64x4.store_slice(z2,mut out.data,dest+j+8)
+                std.simd.f64x4.store_slice(z3,mut out.data,dest+j+12)
+                j+=16
+            }
+            while j+4<=width {
+                let z=std.simd.f64x4.splat(0.0)
+                for p in 0..=i{
+                    let aa=std.simd.f64x4.splat(score.data[p])
+                    let value=std.simd.f64x4.load_slice(v.data.view_of(),p*v.cols+offset+j)
+                    z=std.simd.f64x4.add(z,std.simd.f64x4.mul(aa,value))
+                }
+                std.simd.f64x4.store_slice(z,mut out.data,dest+j)
+                j+=4
+            }
+            while j<width{
+                let z:f64=0.0
+                for p in 0..=i{z+=score.data[p]*v.data[p*v.cols+offset+j]}
+                out.data[dest+j]=z;j+=1
+            }
+        }
+    }
+    out
+}
+
+
+priv fn pure64_seed_check() needs {std.sys.Fs,std.sys.Stdio,std.tasks.Tasks} fails {std.sys.IoError}{
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?
+ let b=std.sys.Fs.read_regular_bounded("math-plan-64.bin",4096)?;let .Some(p)=graph10_load(b.view_of(),64) else{assert false;return}
+ let data:Vec<u8>=[];let kv=0u64
+ for seed in 0..3u64{
+  let ids:Vec<u64>=[];for i in 0..64u64{ids.push((i*17+seed*31)%259)}
+  let g=new10(c);let .Some(y)=g.graph10_allpure64(ids.view_of(),w,p) else{assert false;return}
+  assert y.rows==64 && y.cols==259;for x in y.data{data.push_u64_le(x.to_bits())}
+  assert g.keys.len()==3 && g.values.len()==3
+  for l in 0..3u64{assert g.keys[l].data.len()==64*640 && g.values[l].data.len()==64*640;kv+=2*64*640}
+ }
+ std.sys.Fs.write_atomic("allpure64-seeds.bin",data.view_of())?
+ std.sys.Stdio.write_out("SEEDS64,${data.len()/8},$kv\n")?
+}
+pub fn main() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock} fails {std.sys.IoError}{
+ let args=std.os.args();assert args.len()==1
+ if args[0]=="ring193-warm" || args[0]=="ring512-warm"{provide {std.tasks.PoolTasks}{assert std.tasks.Tasks.width()==2;ring_warm(if args[0]=="ring193-warm"{193u64}else{512u64})?};return}
+ if args[0]=="ring-heldout"{provide {std.tasks.PoolTasks}{assert std.tasks.Tasks.width()==2;ring_heldout()?};return}
+ if args[0]=="ring8" || args[0]=="ring193" || args[0]=="ring512"{provide {std.tasks.PoolTasks}{assert std.tasks.Tasks.width()==2;ring_entry(if args[0]=="ring8"{8u64}else if args[0]=="ring193"{193u64}else{512u64})?};return}
+ if args[0]=="cache64-canonical" || args[0]=="cache64-warm" || args[0]=="cache64-seeds" || args[0]=="cache64-holdout"{provide {std.tasks.PoolTasks}{assert std.tasks.Tasks.width()==2;if args[0]=="cache64-seeds"{cache64_seed_check()?}else if args[0]=="cache64-holdout"{cache64_holdout()?}else{cache64_entry(args[0]=="cache64-canonical")?}};return}
+ if args[0]=="cache64-paired"{provide {std.tasks.PoolTasks}{assert std.tasks.Tasks.width()==2;cache64_paired()?};return}
+ if args[0]=="strict48-worker-warm"{provide {std.tasks.PoolTasks}{assert std.tasks.Tasks.width()==2;pure48_worker_entry(false,48)?};return}
+ if args[0]=="strict48-panel-proof" || args[0]=="strict48-panel-warm"{provide {std.tasks.PoolTasks}{assert std.tasks.Tasks.width()==2;pure48_panel_entry(args[0]=="strict48-panel-proof",48)?};return}
+ if args[0]=="strict48-profile"{provide {std.tasks.PoolTasks}{assert std.tasks.Tasks.width()==2;strict48_profile()?};return}
+ if args[0]=="pure6-proof" || args[0]=="pure6-warm" || args[0]=="pure48-proof" || args[0]=="pure48-warm"{pure_strict_entry(args[0]=="pure6-proof" || args[0]=="pure48-proof",if args[0]=="pure6-proof" || args[0]=="pure6-warm"{6u64}else{48u64})?;return}
+ provide {std.tasks.PoolTasks}{
+  assert std.tasks.Tasks.width()==2
+  if args[0]=="graph10-allpure64-canonical" || args[0]=="graph10-allpure64-warm"{graph10_allpure64_entry(args[0]=="graph10-allpure64-canonical")?}
+  else if args[0]=="graph10-allpure64-holdout"{graph10_allpure64_holdout()?}
+  else if args[0]=="graph10-allpure64-seeds"{pure64_seed_check()?}
+  else{assert false}
+ }
+}
+
+
+pub fn transposed(a:Tensor) -> Tensor {
+    let c=zeros(a.cols,a.rows)
+    for i in 0..a.rows {
+        for j in 0..a.cols {
+            c.data[j*a.rows+i]=a.data[i*a.cols+j]
+        }
+    }
+    c
+}
+
+pub fn causal_probs(a:Tensor) -> Tensor {
+    assert a.rows == a.cols
+    let p=zeros(a.rows,a.cols)
+    for i in 0..a.rows {
+        let peak=a.data[i*a.cols]
+        for j in 0..=i {
+            let x=a.data[i*a.cols+j]
+            if x > peak { peak=x }
+        }
+        let sum:f64=0.0
+        for j in 0..=i {
+            let val=(a.data[i*a.cols+j]-peak).exp()
+            p.data[i*a.cols+j]=val
+            sum+=val
+        }
+        for j in 0..=i {
+            p.data[i*a.cols+j] /= sum
+        }
+    }
+    p
+}
+
+priv fn slice_columns(a:Tensor,start:u64,width:u64) -> Tensor {
+    assert start<=a.cols && width>0 && width<=a.cols-start
+    let out=zeros(a.rows,width)
+    for i in 0..a.rows {
+        for j in 0..width {
+            out.data[i*width+j]=a.data[i*a.cols+start+j]
+        }
+    }
+    out
+}
+
+pub fn multihead(q:Tensor,k:Tensor,v:Tensor,heads:u64) -> Tensor {
+    assert same(q,k) && same(q,v) && heads>0 && q.cols%heads==0
+    let width=q.cols/heads
+    let out=zeros(q.rows,q.cols)
+    let scale=1.0/width.to_f64().sqrt()
+    for head in 0..heads {
+        let qs=slice_columns(q,head*width,width)
+        let ks=slice_columns(k,head*width,width)
+        let vs=slice_columns(v,head*width,width)
+        let score=matmul(qs,transposed(ks))
+        for i in 0..score.data.len() { score.data[i]*=scale }
+        let context=matmul(causal_probs(score),vs)
+        for i in 0..out.rows {
+            for j in 0..width {
+                out.data[i*out.cols+head*width+j]=context.data[i*width+j]
+            }
+        }
+    }
+    out
+}
+
+priv fn pure_strict_m1(a:Tensor,b:Tensor)->Tensor{
+ assert a.rows==1 && a.cols==b.rows && ((a.cols==640 && (b.cols==640 || b.cols==1280)) || (a.cols==1280 && b.cols==640))
+ assert a.data.len()==a.cols && b.data.len()==b.rows*b.cols
+ let c=zeros(1,b.cols);let kdim=a.cols
+ for panel in 0..b.cols/8{
+  let z0=std.simd.f64x4.splat(0.0);let z1=std.simd.f64x4.splat(0.0)
+  for k in 0..kdim{
+   let base=(panel*kdim+k)*8;let av=std.simd.f64x4.splat(a.data[k])
+   z0=std.simd.f64x4.add(z0,std.simd.f64x4.mul(av,std.simd.f64x4.load_slice(b.data.view_of(),base)))
+   z1=std.simd.f64x4.add(z1,std.simd.f64x4.mul(av,std.simd.f64x4.load_slice(b.data.view_of(),base+4)))
+  }
+  std.simd.f64x4.store_slice(z0,mut c.data,panel*8);std.simd.f64x4.store_slice(z1,mut c.data,panel*8+4)
+ }
+ c
+}
+
+pub fn StableKv.prefill10_pure_strict(mut s:StableKv,ids:[u64],p:PackedWeights10)->Option<Tensor>{
+    let w=p.p;
+    if s.len!=0 || (ids.len()!=6 && ids.len()!=48 && ids.len()!=64) || ids.len()>s.limit || w.len()!=20{return .None}
+    for id in ids{if id>=s.c.vocab{return .None}}
+    let c=s.c;let h=zeros(ids.len(),c.width)
+    for i in 0..ids.len(){for j in 0..c.width{h.data[i*c.width+j]=w[0].data[ids[i]*c.width+j]+0.002*(i+1).to_f64()*(j+1).to_f64()}}
+    for l in 0..c.layers{
+        let i=1+6*l;let n=rms_norm(h);let q=pure_strict_packed(n,w[i]);let k=pure_strict_packed(n,w[i+1]);let v=pure_strict_packed(n,w[i+2]);
+
+        let h1=plus(h,pure_strict_packed(multihead(q,k,v,c.heads),w[i+3]));s.keys.push(move k);s.values.push(move v);h=plus(h1,pure_strict_packed(relu_tensor(pure_strict_packed(rms_norm(h1),w[i+4])),w[i+5]))
+    }
+    s.len=ids.len();.Some(rowreuse_prefill_mm(rms_norm(h),w[19]))
+}
+
+pub fn StableKv.decode10_pure_strict(mut s:StableKv,id:u64,p:PackedWeights10)->Option<Tensor>{
+    let w=p.p;
+    if s.len==0 || s.len>=s.limit || id>=s.c.vocab || w.len()!=20{return .None}
+    let c=s.c;let row=s.len;let d=c.width;let dh=d/c.heads;let h=zeros(1,d)
+    for j in 0..d{h.data[j]=w[0].data[id*d+j]+0.002*(row+1).to_f64()*(j+1).to_f64()}
+    for l in 0..c.layers{
+        let i=1+6*l;let n=rms_norm(h);let q=pure_strict_packed(n,w[i]);let k=pure_strict_packed(n,w[i+1]);let v=pure_strict_packed(n,w[i+2]);
+        for j in 0..d{s.keys[l].data.push(k.data[j]);s.values[l].data.push(v.data[j])};s.keys[l].rows+=1;s.values[l].rows+=1
+        let z=zeros(1,d);let scale=1.0/dh.to_f64().sqrt()
+        for head in 0..c.heads{
+            let off=head*dh;let score=Vec.filled<f64>(row+1,0.0)
+            for p in 0..=row{let dot:f64=0.0;for j in 0..dh{dot+=q.data[off+j]*s.keys[l].data[p*d+off+j]};score[p]=dot*scale}
+            let peak=score[0];for p in 1..=row{if score[p]>peak{peak=score[p]}}
+            let total:f64=0.0;for p in 0..=row{score[p]=(score[p]-peak).exp();total+=score[p]};for p in 0..=row{score[p]/=total}
+            for j in 0..dh{let sum:f64=0.0;for p in 0..=row{sum+=score[p]*s.values[l].data[p*d+off+j]};z.data[off+j]=sum}
+        }
+        let h1=plus(h,pure_strict_packed(z,w[i+3]));h=plus(h1,pure_strict_packed(relu_tensor(pure_strict_packed(rms_norm(h1),w[i+4])),w[i+5]))
+    }
+    s.len+=1;.Some(matmul(rms_norm(h),w[19]))
+}
+
+
+priv fn pure_strict_packed(a:Tensor,b:Tensor)->Tensor{
+ if a.rows==1{return pure_strict_m1_32(a,b)}
+ if a.rows==6{return pure_pp_2x16(a,b)}
+ assert (a.rows==6 || a.rows==48) && a.cols==b.rows && ((a.cols==640 && (b.cols==640 || b.cols==1280)) || (a.cols==1280 && b.cols==640))
+ let c=zeros(a.rows,b.cols);let kdim=a.cols;let ndim=b.cols
+ for block in 0..a.rows/4{let i=block*4
+  for panel in 0..ndim/8{let j=panel*8
+   let c00=std.simd.f64x4.splat(0.0);let c01=std.simd.f64x4.splat(0.0);let c10=std.simd.f64x4.splat(0.0);let c11=std.simd.f64x4.splat(0.0)
+   let c20=std.simd.f64x4.splat(0.0);let c21=std.simd.f64x4.splat(0.0);let c30=std.simd.f64x4.splat(0.0);let c31=std.simd.f64x4.splat(0.0)
+   for k in 0..kdim{
+    let base=(panel*kdim+k)*8
+    let b0=std.simd.f64x4.load_slice(b.data.view_of(),base);let b1=std.simd.f64x4.load_slice(b.data.view_of(),base+4)
+    let a0=std.simd.f64x4.splat(a.data[(i+0)*kdim+k]);c00=std.simd.f64x4.add(c00,std.simd.f64x4.mul(a0,b0));c01=std.simd.f64x4.add(c01,std.simd.f64x4.mul(a0,b1))
+    let a1=std.simd.f64x4.splat(a.data[(i+1)*kdim+k]);c10=std.simd.f64x4.add(c10,std.simd.f64x4.mul(a1,b0));c11=std.simd.f64x4.add(c11,std.simd.f64x4.mul(a1,b1))
+    let a2=std.simd.f64x4.splat(a.data[(i+2)*kdim+k]);c20=std.simd.f64x4.add(c20,std.simd.f64x4.mul(a2,b0));c21=std.simd.f64x4.add(c21,std.simd.f64x4.mul(a2,b1))
+    let a3=std.simd.f64x4.splat(a.data[(i+3)*kdim+k]);c30=std.simd.f64x4.add(c30,std.simd.f64x4.mul(a3,b0));c31=std.simd.f64x4.add(c31,std.simd.f64x4.mul(a3,b1))
+   }
+   std.simd.f64x4.store_slice(c00,mut c.data,(i+0)*ndim+j);std.simd.f64x4.store_slice(c01,mut c.data,(i+0)*ndim+j+4)
+   std.simd.f64x4.store_slice(c10,mut c.data,(i+1)*ndim+j);std.simd.f64x4.store_slice(c11,mut c.data,(i+1)*ndim+j+4)
+   std.simd.f64x4.store_slice(c20,mut c.data,(i+2)*ndim+j);std.simd.f64x4.store_slice(c21,mut c.data,(i+2)*ndim+j+4)
+   std.simd.f64x4.store_slice(c30,mut c.data,(i+3)*ndim+j);std.simd.f64x4.store_slice(c31,mut c.data,(i+3)*ndim+j+4)
+  }
+ }
+ for i in (a.rows/4)*4..a.rows{
+  let row=zeros(1,kdim);for j in 0..kdim{row.data[j]=a.data[i*kdim+j]}
+  let z=pure_strict_m1(row,b);for j in 0..ndim{c.data[i*ndim+j]=z.data[j]}
+ }
+ c
+}
+priv fn pure_strict_entry(proof:bool,m:u64) needs {std.sys.Fs,std.sys.Stdio,std.sys.Clock} fails {std.sys.IoError}{
+ assert m==6 || m==48
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?
+ let tok=full_byte_tokenizer();let pre=tok.encode(if m==6{"Sabah"}else{"The quiet morning light falls across the river."},false);assert pre.len()==m
+ for trial in 0..(if proof{1u64}else{7u64}){
+  let start=std.sys.Clock.now();let kv=new10(c);let p0=std.sys.Clock.now();let .Some(z)=kv.prefill10_pure_strict(pre.view_of(),w) else{assert false;return};let p1=std.sys.Clock.now()
+  let next=online_best(z);let a=std.sys.Clock.now();let data:Vec<u8>=[];let seq=pre.clone();seq.push(next)
+  if proof{for x in z.data{data.push_u64_le(x.to_bits())}}
+  for i in 1..8u64{let .Some(x)=kv.decode10_pure_strict(next,w) else{assert false;return};next=online_best(x);seq.push(next);if proof{for y in x.data{data.push_u64_le(y.to_bits())}}}
+  let b=std.sys.Clock.now();assert kv.len==m+7 && kv.keys.len()==3 && kv.values.len()==3
+  if proof{
+   let ids:Vec<u8>=[];for x in seq{ids.push_u64_le(x)};std.sys.Fs.write_atomic("cpu10-$m-logits.bin",data.view_of())?;std.sys.Fs.write_atomic("cpu10-$m-ids.bin",ids.view_of())?
+   let cache:Vec<u8>=[];for l in 0..3u64{assert kv.keys[l].data.len()==(m+7)*640 && kv.values[l].data.len()==(m+7)*640;for x in kv.keys[l].data{cache.push_u64_le(x.to_bits())};for x in kv.values[l].data{cache.push_u64_le(x.to_bits())}}
+   std.sys.Fs.write_atomic("cpu10-$m-kv.bin",cache.view_of())?
+  }else if trial>0{std.sys.Stdio.write_out("CPU10,$m,$trial,${p1-p0},${a-start},${b-a},7\n")?}
+ }
+}
+
+priv fn pure_strict_m1_32(a:Tensor,b:Tensor)->Tensor{
+ assert a.rows==1 && a.cols==b.rows && ((a.cols==640 && (b.cols==640 || b.cols==1280)) || (a.cols==1280 && b.cols==640))
+ assert a.data.len()==a.cols && b.data.len()==b.rows*b.cols
+ let c=zeros(1,b.cols);let kdim=a.cols
+ for tile in 0..b.cols/32{
+  let z0=std.simd.f64x4.splat(0.0)
+  let z1=std.simd.f64x4.splat(0.0)
+  let z2=std.simd.f64x4.splat(0.0)
+  let z3=std.simd.f64x4.splat(0.0)
+  let z4=std.simd.f64x4.splat(0.0)
+  let z5=std.simd.f64x4.splat(0.0)
+  let z6=std.simd.f64x4.splat(0.0)
+  let z7=std.simd.f64x4.splat(0.0)
+  for k in 0..kdim{
+   let av=std.simd.f64x4.splat(a.data[k])
+   let b0=((tile*4+0)*kdim+k)*8
+   z0=std.simd.f64x4.add(z0,std.simd.f64x4.mul(av,std.simd.f64x4.load_slice(b.data.view_of(),b0+0)))
+   z1=std.simd.f64x4.add(z1,std.simd.f64x4.mul(av,std.simd.f64x4.load_slice(b.data.view_of(),b0+4)))
+   let b1=((tile*4+1)*kdim+k)*8
+   z2=std.simd.f64x4.add(z2,std.simd.f64x4.mul(av,std.simd.f64x4.load_slice(b.data.view_of(),b1+0)))
+   z3=std.simd.f64x4.add(z3,std.simd.f64x4.mul(av,std.simd.f64x4.load_slice(b.data.view_of(),b1+4)))
+   let b2=((tile*4+2)*kdim+k)*8
+   z4=std.simd.f64x4.add(z4,std.simd.f64x4.mul(av,std.simd.f64x4.load_slice(b.data.view_of(),b2+0)))
+   z5=std.simd.f64x4.add(z5,std.simd.f64x4.mul(av,std.simd.f64x4.load_slice(b.data.view_of(),b2+4)))
+   let b3=((tile*4+3)*kdim+k)*8
+   z6=std.simd.f64x4.add(z6,std.simd.f64x4.mul(av,std.simd.f64x4.load_slice(b.data.view_of(),b3+0)))
+   z7=std.simd.f64x4.add(z7,std.simd.f64x4.mul(av,std.simd.f64x4.load_slice(b.data.view_of(),b3+4)))
+  }
+  std.simd.f64x4.store_slice(z0,mut c.data,tile*32+0)
+  std.simd.f64x4.store_slice(z1,mut c.data,tile*32+4)
+  std.simd.f64x4.store_slice(z2,mut c.data,tile*32+8)
+  std.simd.f64x4.store_slice(z3,mut c.data,tile*32+12)
+  std.simd.f64x4.store_slice(z4,mut c.data,tile*32+16)
+  std.simd.f64x4.store_slice(z5,mut c.data,tile*32+20)
+  std.simd.f64x4.store_slice(z6,mut c.data,tile*32+24)
+  std.simd.f64x4.store_slice(z7,mut c.data,tile*32+28)
+ }
+ c
+}
+
+priv fn pure_pp_2x16(a:Tensor,b:Tensor)->Tensor{
+ assert (a.rows==6 || a.rows==48) && a.cols==b.rows && ((a.cols==640 && (b.cols==640 || b.cols==1280)) || (a.cols==1280 && b.cols==640))
+ let c=zeros(a.rows,b.cols);let kdim=a.cols;let ndim=b.cols
+ for block in 0..a.rows/2{let i=block*2
+ for tile in 0..ndim/16{let j=tile*16
+ let z0_0=std.simd.f64x4.splat(0.0);let z0_1=std.simd.f64x4.splat(0.0);let z0_2=std.simd.f64x4.splat(0.0);let z0_3=std.simd.f64x4.splat(0.0);let z1_0=std.simd.f64x4.splat(0.0);let z1_1=std.simd.f64x4.splat(0.0);let z1_2=std.simd.f64x4.splat(0.0);let z1_3=std.simd.f64x4.splat(0.0)
+ for k in 0..kdim{
+ let b0=std.simd.f64x4.load_slice(b.data.view_of(),((tile*2+0)*kdim+k)*8+0);let b1=std.simd.f64x4.load_slice(b.data.view_of(),((tile*2+0)*kdim+k)*8+4);let b2=std.simd.f64x4.load_slice(b.data.view_of(),((tile*2+1)*kdim+k)*8+0);let b3=std.simd.f64x4.load_slice(b.data.view_of(),((tile*2+1)*kdim+k)*8+4)
+ let a0=std.simd.f64x4.splat(a.data[(i+0)*kdim+k]);z0_0=std.simd.f64x4.add(z0_0,std.simd.f64x4.mul(a0,b0));z0_1=std.simd.f64x4.add(z0_1,std.simd.f64x4.mul(a0,b1));z0_2=std.simd.f64x4.add(z0_2,std.simd.f64x4.mul(a0,b2));z0_3=std.simd.f64x4.add(z0_3,std.simd.f64x4.mul(a0,b3));let a1=std.simd.f64x4.splat(a.data[(i+1)*kdim+k]);z1_0=std.simd.f64x4.add(z1_0,std.simd.f64x4.mul(a1,b0));z1_1=std.simd.f64x4.add(z1_1,std.simd.f64x4.mul(a1,b1));z1_2=std.simd.f64x4.add(z1_2,std.simd.f64x4.mul(a1,b2));z1_3=std.simd.f64x4.add(z1_3,std.simd.f64x4.mul(a1,b3))
+ }
+ std.simd.f64x4.store_slice(z0_0,mut c.data,(i+0)*ndim+j+0);std.simd.f64x4.store_slice(z0_1,mut c.data,(i+0)*ndim+j+4);std.simd.f64x4.store_slice(z0_2,mut c.data,(i+0)*ndim+j+8);std.simd.f64x4.store_slice(z0_3,mut c.data,(i+0)*ndim+j+12);std.simd.f64x4.store_slice(z1_0,mut c.data,(i+1)*ndim+j+0);std.simd.f64x4.store_slice(z1_1,mut c.data,(i+1)*ndim+j+4);std.simd.f64x4.store_slice(z1_2,mut c.data,(i+1)*ndim+j+8);std.simd.f64x4.store_slice(z1_3,mut c.data,(i+1)*ndim+j+12)
+ }}
+ c
+}
+
+priv fn strict48_rows(a:Tensor,b:Tensor,first:u64,last:u64)->Tensor{
+ assert a.rows==48 && a.cols==b.rows && ((a.cols==640 && (b.cols==640 || b.cols==1280)) || (a.cols==1280 && b.cols==640))
+ assert (first==0 && (last==24 || last==48)) || (first==24 && last==48)
+ assert a.data.len()==48*a.cols && b.data.len()==b.rows*b.cols
+ let c=zeros(last-first,b.cols);let kdim=a.cols;let ndim=b.cols
+ for block in 0..(last-first)/4{let i=block*4;let src=first+i
+  for panel in 0..ndim/8{let j=panel*8
+   let c00=std.simd.f64x4.splat(0.0);let c01=std.simd.f64x4.splat(0.0);let c10=std.simd.f64x4.splat(0.0);let c11=std.simd.f64x4.splat(0.0)
+   let c20=std.simd.f64x4.splat(0.0);let c21=std.simd.f64x4.splat(0.0);let c30=std.simd.f64x4.splat(0.0);let c31=std.simd.f64x4.splat(0.0)
+   for k in 0..kdim{
+    let base=(panel*kdim+k)*8
+    let b0=std.simd.f64x4.load_slice(b.data.view_of(),base);let b1=std.simd.f64x4.load_slice(b.data.view_of(),base+4)
+    let a0=std.simd.f64x4.splat(a.data[(src+0)*kdim+k]);c00=std.simd.f64x4.add(c00,std.simd.f64x4.mul(a0,b0));c01=std.simd.f64x4.add(c01,std.simd.f64x4.mul(a0,b1))
+    let a1=std.simd.f64x4.splat(a.data[(src+1)*kdim+k]);c10=std.simd.f64x4.add(c10,std.simd.f64x4.mul(a1,b0));c11=std.simd.f64x4.add(c11,std.simd.f64x4.mul(a1,b1))
+    let a2=std.simd.f64x4.splat(a.data[(src+2)*kdim+k]);c20=std.simd.f64x4.add(c20,std.simd.f64x4.mul(a2,b0));c21=std.simd.f64x4.add(c21,std.simd.f64x4.mul(a2,b1))
+    let a3=std.simd.f64x4.splat(a.data[(src+3)*kdim+k]);c30=std.simd.f64x4.add(c30,std.simd.f64x4.mul(a3,b0));c31=std.simd.f64x4.add(c31,std.simd.f64x4.mul(a3,b1))
+   }
+   std.simd.f64x4.store_slice(c00,mut c.data,(i+0)*ndim+j);std.simd.f64x4.store_slice(c01,mut c.data,(i+0)*ndim+j+4)
+   std.simd.f64x4.store_slice(c10,mut c.data,(i+1)*ndim+j);std.simd.f64x4.store_slice(c11,mut c.data,(i+1)*ndim+j+4)
+   std.simd.f64x4.store_slice(c20,mut c.data,(i+2)*ndim+j);std.simd.f64x4.store_slice(c21,mut c.data,(i+2)*ndim+j+4)
+   std.simd.f64x4.store_slice(c30,mut c.data,(i+3)*ndim+j);std.simd.f64x4.store_slice(c31,mut c.data,(i+3)*ndim+j+4)
+  }
+ }
+ c
+}
+
+priv fn strict48_join(a:Tensor,b:Tensor)->Tensor{
+ assert a.rows==24 && b.rows==24 && a.cols==b.cols;let z=zeros(48,a.cols)
+ for i in 0..a.data.len(){z.data[i]=a.data[i];z.data[a.data.len()+i]=b.data[i]}
+ z
+}
+
+priv fn strict48_worker(a:Tensor,b:Tensor,first:u64,last:u64)->PureV64Work{
+ let t=std.perf.now_ns();let v=strict48_rows(a,b,first,last);PureV64Work{v:move v,begin_ns:t,end_ns:std.perf.now_ns()}
+}
+
+priv fn balanced_strict48(a:Tensor,b:Tensor)->(Tensor,bool) needs {std.tasks.Tasks}{
+ let (p,q)=scope(max_concurrency = 2){
+  let x=fork{strict48_worker(a,b,0,24)}
+  let y=fork{strict48_worker(a,b,24,48)}
+  (std.tasks.Task.join_ok(move x),std.tasks.Task.join_ok(move y))
+ }
+ (strict48_join(p.v,q.v),p.begin_ns<q.end_ns && q.begin_ns<p.end_ns)
+}
+priv fn strict48_call(a:Tensor,b:Tensor,ix:u64,mut times:Vec<u64>,role:u64,mut overlaps:Vec<u64>)->Tensor needs {std.tasks.Tasks,std.sys.Clock}{
+ let start=std.sys.Clock.now()
+ let z=if ix==0{pure_strict_packed(a,b)}else{
+ let (q,overlap)=if ix==1{balanced_strict48(a,b)}else{balanced_strict48_panel(a,b)};if overlap{overlaps[0]+=1};q
+ }
+ times[role]+=std.sys.Clock.now()-start;z
+}
+pub fn StableKv.prefill10_strict48_worker(mut s:StableKv,ids:[u64],p:PackedWeights10,ix:u64,mut times:Vec<u64>,mut overlaps:Vec<u64>)->Option<Tensor> needs {std.tasks.Tasks,std.sys.Clock}{
+ let w=p.p;let c=s.c;let h=zeros(ids.len(),c.width)
+ assert s.len==0 && ids.len()==48 && w.len()==20
+ for i in 0..ids.len(){assert ids[i]<c.vocab;for j in 0..c.width{h.data[i*c.width+j]=w[0].data[ids[i]*c.width+j]+0.002*(i+1).to_f64()*(j+1).to_f64()}}
+ for l in 0..c.layers{
+ let i=1+6*l;let n=rms_norm(h);let q=strict48_call(n,w[i],ix,mut times,0,mut overlaps);let k=strict48_call(n,w[i+1],ix,mut times,0,mut overlaps);let v=strict48_call(n,w[i+2],ix,mut times,0,mut overlaps)
+ let h1=plus(h,strict48_call(multihead(q,k,v,c.heads),w[i+3],ix,mut times,1,mut overlaps));s.keys.push(move k);s.values.push(move v)
+ let up=strict48_call(rms_norm(h1),w[i+4],ix,mut times,2,mut overlaps);h=plus(h1,strict48_call(relu_tensor(up),w[i+5],ix,mut times,3,mut overlaps))
+ }
+ s.len=ids.len();.Some(rowreuse_prefill_mm(rms_norm(h),w[19]))
+}
+priv fn strict48_profile() needs {std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.tasks.Tasks} fails {std.sys.IoError}{
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?;let tok=full_byte_tokenizer()
+ let pre=tok.encode("The quiet morning light falls across the river.",false);assert pre.len()==48
+ let expected:Vec<u64>=[]
+ for trial in 0..13u64{for arm in 0..3u64{
+ let ix=(trial+arm)%3;let kv=new10(c);let times=Vec.filled<u64>(4,0);let overlap=Vec.filled<u64>(1,0)
+ let t=std.sys.Clock.now();let .Some(z)=kv.prefill10_strict48_worker(pre.view_of(),w,ix,mut times,mut overlap) else{assert false;return};let dt=std.sys.Clock.now()-t
+ if trial==0{
+ let data:Vec<u64>=[];for x in z.data{data.push(x.to_bits())}
+ for l in 0..3u64{for x in kv.keys[l].data{data.push(x.to_bits())};for x in kv.values[l].data{data.push(x.to_bits())}}
+ if ix==0{for x in data{expected.push(x)}}else{assert data.len()==expected.len();for j in 0..data.len(){assert data[j]==expected[j]};std.sys.Stdio.write_out("STRICT48_PROOF,${data.len()}\n")?}
+ }
+ if trial>=3{std.sys.Stdio.write_out("STRICT48,$trial,$ix,$dt,${times[0]},${times[1]},${times[2]},${times[3]},${overlap[0]}\n")?}
+ }}
+}
+
+
+priv fn strict48_panel_rows(a:Tensor,b:Tensor,first:u64,last:u64)->Tensor{
+ assert a.rows==48 && a.cols==b.rows && ((a.cols==640 && (b.cols==640 || b.cols==1280)) || (a.cols==1280 && b.cols==640))
+ assert (first==0 && (last==24 || last==48)) || (first==24 && last==48)
+ assert a.data.len()==48*a.cols && b.data.len()==b.rows*b.cols
+ let c=zeros(last-first,b.cols);let kdim=a.cols;let ndim=b.cols
+ for panel in 0..ndim/8{let j=panel*8
+  for block in 0..(last-first)/4{let i=block*4;let src=first+i
+   let c00=std.simd.f64x4.splat(0.0);let c01=std.simd.f64x4.splat(0.0);let c10=std.simd.f64x4.splat(0.0);let c11=std.simd.f64x4.splat(0.0)
+   let c20=std.simd.f64x4.splat(0.0);let c21=std.simd.f64x4.splat(0.0);let c30=std.simd.f64x4.splat(0.0);let c31=std.simd.f64x4.splat(0.0)
+   for k in 0..kdim{
+    let base=(panel*kdim+k)*8
+    let b0=std.simd.f64x4.load_slice(b.data.view_of(),base);let b1=std.simd.f64x4.load_slice(b.data.view_of(),base+4)
+    let a0=std.simd.f64x4.splat(a.data[(src+0)*kdim+k]);c00=std.simd.f64x4.add(c00,std.simd.f64x4.mul(a0,b0));c01=std.simd.f64x4.add(c01,std.simd.f64x4.mul(a0,b1))
+    let a1=std.simd.f64x4.splat(a.data[(src+1)*kdim+k]);c10=std.simd.f64x4.add(c10,std.simd.f64x4.mul(a1,b0));c11=std.simd.f64x4.add(c11,std.simd.f64x4.mul(a1,b1))
+    let a2=std.simd.f64x4.splat(a.data[(src+2)*kdim+k]);c20=std.simd.f64x4.add(c20,std.simd.f64x4.mul(a2,b0));c21=std.simd.f64x4.add(c21,std.simd.f64x4.mul(a2,b1))
+    let a3=std.simd.f64x4.splat(a.data[(src+3)*kdim+k]);c30=std.simd.f64x4.add(c30,std.simd.f64x4.mul(a3,b0));c31=std.simd.f64x4.add(c31,std.simd.f64x4.mul(a3,b1))
+   }
+   std.simd.f64x4.store_slice(c00,mut c.data,(i+0)*ndim+j);std.simd.f64x4.store_slice(c01,mut c.data,(i+0)*ndim+j+4)
+   std.simd.f64x4.store_slice(c10,mut c.data,(i+1)*ndim+j);std.simd.f64x4.store_slice(c11,mut c.data,(i+1)*ndim+j+4)
+   std.simd.f64x4.store_slice(c20,mut c.data,(i+2)*ndim+j);std.simd.f64x4.store_slice(c21,mut c.data,(i+2)*ndim+j+4)
+   std.simd.f64x4.store_slice(c30,mut c.data,(i+3)*ndim+j);std.simd.f64x4.store_slice(c31,mut c.data,(i+3)*ndim+j+4)
+  }
+ }
+ c
+}
+priv fn strict48_panel_worker(a:Tensor,b:Tensor,first:u64,last:u64)->PureV64Work{
+ let t=std.perf.now_ns();let v=strict48_panel_rows(a,b,first,last);PureV64Work{v:move v,begin_ns:t,end_ns:std.perf.now_ns()}
+}
+
+priv fn balanced_strict48_panel(a:Tensor,b:Tensor)->(Tensor,bool) needs {std.tasks.Tasks}{
+ let (p,q)=scope(max_concurrency = 2){
+  let x=fork{strict48_panel_worker(a,b,0,24)}
+  let y=fork{strict48_panel_worker(a,b,24,48)}
+  (std.tasks.Task.join_ok(move x),std.tasks.Task.join_ok(move y))
+ }
+ (strict48_join(p.v,q.v),p.begin_ns<q.end_ns && q.begin_ns<p.end_ns)
+}
+
+priv fn pure48_worker_entry(proof:bool,m:u64) needs {std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.tasks.Tasks} fails {std.sys.IoError}{
+ assert m==48
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?
+ let tok=full_byte_tokenizer();let pre=tok.encode(if m==6{"Sabah"}else{"The quiet morning light falls across the river."},false);assert pre.len()==m
+ for trial in 0..(if proof{1u64}else{7u64}){
+  let times=Vec.filled<u64>(4,0);let overlaps=Vec.filled<u64>(1,0);let start=std.sys.Clock.now();let kv=new10(c);let p0=std.sys.Clock.now();let .Some(z)=kv.prefill10_strict48_worker(pre.view_of(),w,1,mut times,mut overlaps) else{assert false;return};let p1=std.sys.Clock.now()
+  let next=online_best(z);let a=std.sys.Clock.now();let data:Vec<u8>=[];let seq=pre.clone();seq.push(next)
+  if proof{for x in z.data{data.push_u64_le(x.to_bits())}}
+  for i in 1..8u64{let .Some(x)=kv.decode10_pure_strict(next,w) else{assert false;return};next=online_best(x);seq.push(next);if proof{for y in x.data{data.push_u64_le(y.to_bits())}}}
+  let b=std.sys.Clock.now();assert kv.len==m+7 && kv.keys.len()==3 && kv.values.len()==3
+  if proof{
+   let ids:Vec<u8>=[];for x in seq{ids.push_u64_le(x)};std.sys.Fs.write_atomic("cpu10-$m-logits.bin",data.view_of())?;std.sys.Fs.write_atomic("cpu10-$m-ids.bin",ids.view_of())?
+   let cache:Vec<u8>=[];for l in 0..3u64{assert kv.keys[l].data.len()==(m+7)*640 && kv.values[l].data.len()==(m+7)*640;for x in kv.keys[l].data{cache.push_u64_le(x.to_bits())};for x in kv.values[l].data{cache.push_u64_le(x.to_bits())}}
+   std.sys.Fs.write_atomic("cpu10-$m-kv.bin",cache.view_of())?
+  }else if trial>0{std.sys.Stdio.write_out("CPU10,$m,$trial,${p1-p0},${a-start},${b-a},7\n")?}
+ }
+}
+priv fn pure48_panel_entry(proof:bool,m:u64) needs {std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.tasks.Tasks} fails {std.sys.IoError}{
+ assert m==48
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?
+ let tok=full_byte_tokenizer();let pre=tok.encode(if m==6{"Sabah"}else{"The quiet morning light falls across the river."},false);assert pre.len()==m
+ for trial in 0..(if proof{1u64}else{7u64}){
+  let times=Vec.filled<u64>(4,0);let overlaps=Vec.filled<u64>(1,0);let start=std.sys.Clock.now();let kv=new10(c);let p0=std.sys.Clock.now();let .Some(z)=kv.prefill10_strict48_worker(pre.view_of(),w,2,mut times,mut overlaps) else{assert false;return};let p1=std.sys.Clock.now()
+  let next=online_best(z);let a=std.sys.Clock.now();let data:Vec<u8>=[];let seq=pre.clone();seq.push(next)
+  if proof{for x in z.data{data.push_u64_le(x.to_bits())}}
+  for i in 1..8u64{let .Some(x)=kv.decode10_pure_strict(next,w) else{assert false;return};next=online_best(x);seq.push(next);if proof{for y in x.data{data.push_u64_le(y.to_bits())}}}
+  let b=std.sys.Clock.now();assert kv.len==m+7 && kv.keys.len()==3 && kv.values.len()==3
+  if proof{
+   let ids:Vec<u8>=[];for x in seq{ids.push_u64_le(x)};std.sys.Fs.write_atomic("cpu10-$m-logits.bin",data.view_of())?;std.sys.Fs.write_atomic("cpu10-$m-ids.bin",ids.view_of())?
+   let cache:Vec<u8>=[];for l in 0..3u64{assert kv.keys[l].data.len()==(m+7)*640 && kv.values[l].data.len()==(m+7)*640;for x in kv.keys[l].data{cache.push_u64_le(x.to_bits())};for x in kv.values[l].data{cache.push_u64_le(x.to_bits())}}
+   std.sys.Fs.write_atomic("cpu10-$m-kv.bin",cache.view_of())?
+  }else if trial>0{std.sys.Stdio.write_out("CPU10,$m,$trial,${p1-p0},${a-start},${b-a},7\n")?}
+ }
+}
+
+priv fn cache64_mm(a:Tensor,b:Tensor)->Tensor{
+ assert a.rows==64 && a.cols==640 && b.rows==640 && b.cols==640
+ assert a.data.len()==64*640 && b.data.len()==640*640
+ let c=zeros(64,640)
+ for panel in 0..80u64{let j=panel*8
+  for block in 0..16u64{let i=block*4
+   let c00=std.simd.f64x4.splat(0.0);let c01=std.simd.f64x4.splat(0.0);let c10=std.simd.f64x4.splat(0.0);let c11=std.simd.f64x4.splat(0.0)
+   let c20=std.simd.f64x4.splat(0.0);let c21=std.simd.f64x4.splat(0.0);let c30=std.simd.f64x4.splat(0.0);let c31=std.simd.f64x4.splat(0.0)
+   for k in 0..640u64{
+    let base=(panel*640+k)*8
+    let b0=std.simd.f64x4.load_slice(b.data.view_of(),base);let b1=std.simd.f64x4.load_slice(b.data.view_of(),base+4)
+    let a0=std.simd.f64x4.splat(a.data[(i+0)*640+k]);c00=std.simd.f64x4.fma(a0,b0,c00);c01=std.simd.f64x4.fma(a0,b1,c01)
+    let a1=std.simd.f64x4.splat(a.data[(i+1)*640+k]);c10=std.simd.f64x4.fma(a1,b0,c10);c11=std.simd.f64x4.fma(a1,b1,c11)
+    let a2=std.simd.f64x4.splat(a.data[(i+2)*640+k]);c20=std.simd.f64x4.fma(a2,b0,c20);c21=std.simd.f64x4.fma(a2,b1,c21)
+    let a3=std.simd.f64x4.splat(a.data[(i+3)*640+k]);c30=std.simd.f64x4.fma(a3,b0,c30);c31=std.simd.f64x4.fma(a3,b1,c31)
+   }
+   std.simd.f64x4.store_slice(c00,mut c.data,(i+0)*640+j);std.simd.f64x4.store_slice(c01,mut c.data,(i+0)*640+j+4)
+   std.simd.f64x4.store_slice(c10,mut c.data,(i+1)*640+j);std.simd.f64x4.store_slice(c11,mut c.data,(i+1)*640+j+4)
+   std.simd.f64x4.store_slice(c20,mut c.data,(i+2)*640+j);std.simd.f64x4.store_slice(c21,mut c.data,(i+2)*640+j+4)
+   std.simd.f64x4.store_slice(c30,mut c.data,(i+3)*640+j);std.simd.f64x4.store_slice(c31,mut c.data,(i+3)*640+j+4)
+  }
+ }
+ c
+}
+
+priv fn cache_qk64_worker(a:Tensor,wq:Tensor,wk:Tensor)->PureQK64Work{
+ let start=std.perf.now_ns();let q=cache64_mm(a,wq);let k=cache64_mm(a,wk)
+ PureQK64Work{q:move q,k:move k,begin_ns:start,end_ns:std.perf.now_ns()}
+}
+
+priv fn cache_v64_worker(a:Tensor,wv:Tensor)->PureV64Work{
+ let start=std.perf.now_ns();let v=cache64_mm(a,wv)
+ PureV64Work{v:move v,begin_ns:start,end_ns:std.perf.now_ns()}
+}
+
+priv fn cache_qkv64_parallel(a:Tensor,wq:Tensor,wk:Tensor,wv:Tensor)->(Tensor,Tensor,Tensor,bool) needs {std.tasks.Tasks}{
+ let (p,q)=scope(max_concurrency = 2){
+  let x=fork{cache_qk64_worker(a,wq,wk)}
+  let y=fork{cache_v64_worker(a,wv)}
+  (std.tasks.Task.join_ok(move x),std.tasks.Task.join_ok(move y))
+ }
+ let overlap=p.begin_ns<q.end_ns && q.begin_ns<p.end_ns
+ (move p.q,move p.k,move q.v,overlap)
+}
+
+priv fn cache64_rows(a:Tensor,b:Tensor,first:u64,last:u64)->Tensor{
+ assert a.rows==64 && a.cols==b.rows && ((a.cols==640 && (b.cols==640 || b.cols==1280)) || (a.cols==1280 && b.cols==640))
+ assert (first==0 && (last==32 || last==64)) || (first==32 && last==64)
+ assert a.data.len()==64*a.cols && b.data.len()==b.rows*b.cols
+ let c=zeros(last-first,b.cols);let kdim=a.cols;let ndim=b.cols
+ for panel in 0..ndim/8{let j=panel*8
+  for block in 0..(last-first)/4{let i=block*4;let src=first+i
+   let c00=std.simd.f64x4.splat(0.0);let c01=std.simd.f64x4.splat(0.0);let c10=std.simd.f64x4.splat(0.0);let c11=std.simd.f64x4.splat(0.0)
+   let c20=std.simd.f64x4.splat(0.0);let c21=std.simd.f64x4.splat(0.0);let c30=std.simd.f64x4.splat(0.0);let c31=std.simd.f64x4.splat(0.0)
+   for k in 0..kdim{
+    let base=(panel*kdim+k)*8
+    let b0=std.simd.f64x4.load_slice(b.data.view_of(),base);let b1=std.simd.f64x4.load_slice(b.data.view_of(),base+4)
+    let a0=std.simd.f64x4.splat(a.data[(src+0)*kdim+k]);c00=std.simd.f64x4.fma(a0,b0,c00);c01=std.simd.f64x4.fma(a0,b1,c01)
+    let a1=std.simd.f64x4.splat(a.data[(src+1)*kdim+k]);c10=std.simd.f64x4.fma(a1,b0,c10);c11=std.simd.f64x4.fma(a1,b1,c11)
+    let a2=std.simd.f64x4.splat(a.data[(src+2)*kdim+k]);c20=std.simd.f64x4.fma(a2,b0,c20);c21=std.simd.f64x4.fma(a2,b1,c21)
+    let a3=std.simd.f64x4.splat(a.data[(src+3)*kdim+k]);c30=std.simd.f64x4.fma(a3,b0,c30);c31=std.simd.f64x4.fma(a3,b1,c31)
+   }
+   std.simd.f64x4.store_slice(c00,mut c.data,(i+0)*ndim+j);std.simd.f64x4.store_slice(c01,mut c.data,(i+0)*ndim+j+4)
+   std.simd.f64x4.store_slice(c10,mut c.data,(i+1)*ndim+j);std.simd.f64x4.store_slice(c11,mut c.data,(i+1)*ndim+j+4)
+   std.simd.f64x4.store_slice(c20,mut c.data,(i+2)*ndim+j);std.simd.f64x4.store_slice(c21,mut c.data,(i+2)*ndim+j+4)
+   std.simd.f64x4.store_slice(c30,mut c.data,(i+3)*ndim+j);std.simd.f64x4.store_slice(c31,mut c.data,(i+3)*ndim+j+4)
+  }
+ }
+ c
+}
+
+priv fn cache64_join(a:Tensor,b:Tensor)->Tensor{
+ assert a.rows==32 && b.rows==32 && a.cols==b.cols;let z=zeros(64,a.cols)
+ for i in 0..a.data.len(){z.data[i]=a.data[i];z.data[a.data.len()+i]=b.data[i]}
+ z
+}
+
+priv fn cache64_worker(a:Tensor,b:Tensor,first:u64,last:u64)->PureV64Work{
+ let t=std.perf.now_ns();let v=cache64_rows(a,b,first,last);PureV64Work{v:move v,begin_ns:t,end_ns:std.perf.now_ns()}
+}
+
+priv fn cache64_balanced(a:Tensor,b:Tensor)->(Tensor,bool) needs {std.tasks.Tasks}{
+ let (p,q)=scope(max_concurrency = 2){
+  let x=fork{cache64_worker(a,b,0,32)}
+  let y=fork{cache64_worker(a,b,32,64)}
+  (std.tasks.Task.join_ok(move x),std.tasks.Task.join_ok(move y))
+ }
+ (cache64_join(p.v,q.v),p.begin_ns<q.end_ns && q.begin_ns<p.end_ns)
+}
+priv fn StableKv.graph10_cache64(mut s:StableKv,ids:[u64],weights:PackedWeights10,p:Vec<MathIrNode>)->Option<Tensor> needs {std.tasks.Tasks}{
+ let w=weights.p;let m=ids.len()
+ if s.len!=0 || m!=64 || m>s.limit || w.len()!=20 || p.len()!=38{return .None}
+ assert std.tasks.Tasks.width()==2
+ let c=s.c;let h=zeros(m,c.width)
+ for i in 0..m{if ids[i]>=c.vocab{return .None};for j in 0..c.width{h.data[i*c.width+j]=w[0].data[ids[i]*c.width+j]+0.002*(i+1).to_f64()*(j+1).to_f64()}}
+ let a:Vec<Tensor>=[move h];let uses=Vec.filled<u64>(39,0);for n in p{for j in graph10_refs(n){uses[j]+=1}};uses[38]+=1
+ let ix=0u64;let groups=0u64
+ while ix<38{
+  assert a.len()==ix+1
+  let n=p[ix];let x=graph10_activation(n.x)
+  if n.op==2 && n.y<19 && (n.y-1)%6==0{
+   if ix+2>=38{return .None}
+   let kn=p[ix+1];let vn=p[ix+2]
+   if kn.op!=2 || vn.op!=2 || kn.y!=n.y+1 || vn.y!=n.y+2 || kn.x!=n.x || vn.x!=n.x || uses[x]<3{return .None}
+   let (q,k,v,_)=cache_qkv64_parallel(a[x],w[n.y],w[kn.y],w[vn.y])
+   a.push(move q);a.push(move k);a.push(move v)
+   uses[x]-=3;if uses[x]==0{a[x].data=[]}
+   ix+=3;groups+=1
+  }else{
+   if n.op==2 && n.y<19 && (n.y-1)%6<3{return .None}
+   let v=if n.op==1{rms_norm(a[x])}
+   else if n.op==2{if n.y==19{rowreuse_prefill_mm(a[x],w[n.y])}else{let (z,_)=cache64_balanced(a[x],w[n.y]);z}}
+   else if n.op==3{let k=graph10_activation(n.y);let z=graph10_activation(n.z);s.keys.push(copied(a[k]));s.values.push(copied(a[z]));compiler_attention10_fused(a[x],a[k],a[z],c.heads)}
+   else if n.op==4{plus(a[x],a[graph10_activation(n.y)])}else{assert n.op==5;relu_tensor(a[x])}
+   a.push(move v)
+   for j in graph10_refs(n){assert uses[j]>0;uses[j]-=1;if uses[j]==0{a[j].data=[]}}
+   ix+=1
+  }
+ }
+ assert groups==3 && s.keys.len()==3 && s.values.len()==3
+ for i in 0..38u64{assert uses[i]==0 && a[i].data.len()==0}
+ s.len=m;.Some(copied(a[38]))
+}
+priv fn cache64_paired() needs {std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.tasks.Tasks} fails {std.sys.IoError}{
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?;let tok=full_byte_tokenizer()
+ let b=std.sys.Fs.read_regular_bounded("math-plan-64.bin",4096)?;let .Some(p)=graph10_load(b.view_of(),64) else{assert false;return}
+ let pre=tok.encode("The quiet morning light falls across the river.",false)
+ for i in pre.len()..64u64{pre.push((i*17+3)%259)}
+ let expected:Vec<u64>=[]
+ for pair in 0..22u64{for arm in 0..2u64{
+ let ix=(pair+arm)%2;let kv=new10(c);let t=std.sys.Clock.now()
+ let .Some(y)=if ix==0{kv.graph10_allpure64(pre.view_of(),w,p)}else{kv.graph10_cache64(pre.view_of(),w,p)} else{assert false;return};let dt=std.sys.Clock.now()-t
+ if pair==0{let d:Vec<u64>=[];for x in y.data{d.push(x.to_bits())};for l in 0..3u64{for x in kv.keys[l].data{d.push(x.to_bits())};for x in kv.values[l].data{d.push(x.to_bits())}}
+ if ix==0{for x in d{expected.push(x)}}else{assert d.len()==expected.len();for j in 0..d.len(){assert d[j]==expected[j]};std.sys.Stdio.write_out("CACHE64_PROOF,${d.len()}\n")?}}
+ if pair>=2{std.sys.Stdio.write_out("C64,$pair,$ix,$dt\n")?}
+ }}
+}
+
+
+priv fn cache64_entry(proof:bool) needs {std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.tasks.Tasks} fails {std.sys.IoError}{
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005}
+ let w=cpu10_load_packed(c)?;let tok=full_byte_tokenizer();let b=std.sys.Fs.read_regular_bounded("math-plan-64.bin",4096)?
+ let .Some(p)=graph10_load(b.view_of(),64) else{assert false;return}
+ let pre=tok.encode("The quiet morning light falls across the river.",false)
+ for i in pre.len()..64u64{pre.push((i*17+3)%259)}
+ for trial in 0..(if proof{1u64}else{7u64}){
+  let start=std.sys.Clock.now();let g=new10(c);let p0=std.sys.Clock.now()
+  let .Some(y)=g.graph10_cache64(pre.view_of(),w,p) else{assert false;return};let p1=std.sys.Clock.now()
+  let next=online_best(y);let a=std.sys.Clock.now()
+  if proof{let data:Vec<u8>=[];for x in y.data{data.push_u64_le(x.to_bits())};let ids:Vec<u8>=[];for x in pre{ids.push_u64_le(x)};ids.push_u64_le(next);std.sys.Fs.write_atomic("graph-allpure64-logits.bin",data.view_of())?;std.sys.Fs.write_atomic("graph-allpure64-ids.bin",ids.view_of())?}
+  else if trial>0{std.sys.Stdio.write_out("CPU10,64,$trial,${p1-p0},${a-start},0,0\n")?}
+ }
+}
+priv fn cache64_holdout() needs {std.sys.Fs,std.sys.Stdio,std.tasks.Tasks} fails {std.sys.IoError}{
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?
+ let b=std.sys.Fs.read_regular_bounded("math-plan-64.bin",4096)?;let .Some(p)=graph10_load(b.view_of(),64) else{assert false;return}
+ for i in 0..4u64{
+  let raw=std.sys.Fs.read_regular_bounded("holdout-$i.txt",4096)?
+  let data:Vec<u8>=[];let at=0u64
+  while at<raw.len(){
+   let count=if raw.len()-at>64{64u64}else{raw.len()-at}
+   let seq:Vec<u64>=[0];for j in 0..count-1{seq.push(raw.view_of()[at+j].to_u64()+3)};for j in count..64u64{seq.push(0)}
+   let g=new10(c);let .Some(y)=g.graph10_cache64(seq.view_of(),w,p) else{assert false;return}
+   assert y.rows==64 && y.cols==259
+   for j in 0..count*259{data.push_u64_le(y.data[j].to_bits())}
+   at+=count
+  }
+  assert data.len()==raw.len()*259*8;std.sys.Fs.write_atomic("allpure64-quality-$i.bin",data.view_of())?
+ }
+}
+
+// Generated fused QK -> scale -> causal softmax -> AV, strict FP64.
+priv fn cache64_seed_check() needs {std.sys.Fs,std.sys.Stdio,std.tasks.Tasks} fails {std.sys.IoError}{
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?
+ let b=std.sys.Fs.read_regular_bounded("math-plan-64.bin",4096)?;let .Some(p)=graph10_load(b.view_of(),64) else{assert false;return}
+ let data:Vec<u8>=[];let kv=0u64
+ for seed in 0..3u64{
+  let ids:Vec<u64>=[];for i in 0..64u64{ids.push((i*17+seed*31)%259)}
+  let g=new10(c);let .Some(y)=g.graph10_cache64(ids.view_of(),w,p) else{assert false;return}
+  assert y.rows==64 && y.cols==259;for x in y.data{data.push_u64_le(x.to_bits())}
+  assert g.keys.len()==3 && g.values.len()==3
+  for l in 0..3u64{assert g.keys[l].data.len()==64*640 && g.values[l].data.len()==64*640;kv+=2*64*640}
+ }
+ std.sys.Fs.write_atomic("allpure64-seeds.bin",data.view_of())?
+ std.sys.Stdio.write_out("SEEDS64,${data.len()/8},$kv\n")?
+}
+
+pub fn StableKv.decode10_pure_rolling(mut s:StableKv,id:u64,p:PackedWeights10)->Option<Tensor>{
+    let w=p.p;
+    if s.len==0 || s.len>=1024 || s.limit!=64 || id>=s.c.vocab || w.len()!=20{return .None}
+    let c=s.c;let row=s.len;let pos=if row<64{row+1}else{64u64};let count=pos;let start=(row+1-count)%64;let slot=row%64;let d=c.width;let dh=d/c.heads;let h=zeros(1,d)
+    for j in 0..d{h.data[j]=w[0].data[id*d+j]+0.002*pos.to_f64()*(j+1).to_f64()}
+    for l in 0..c.layers{
+        let i=1+6*l;let n=rms_norm(h);let q=pure_strict_packed(n,w[i]);let k=pure_strict_packed(n,w[i+1]);let v=pure_strict_packed(n,w[i+2]);
+        if row<64{for j in 0..d{s.keys[l].data.push(k.data[j]);s.values[l].data.push(v.data[j])};s.keys[l].rows+=1;s.values[l].rows+=1}else{for j in 0..d{s.keys[l].data[slot*d+j]=k.data[j];s.values[l].data[slot*d+j]=v.data[j]}}
+        let z=zeros(1,d);let scale=1.0/dh.to_f64().sqrt()
+        for head in 0..c.heads{
+            let off=head*dh;let score=Vec.filled<f64>(count,0.0)
+            for p in 0..count{let dot:f64=0.0;for j in 0..dh{dot+=q.data[off+j]*s.keys[l].data[((start+p)%64)*d+off+j]};score[p]=dot*scale}
+            let peak=score[0];for p in 1..count{if score[p]>peak{peak=score[p]}}
+            let total:f64=0.0;for p in 0..count{score[p]=(score[p]-peak).exp();total+=score[p]};for p in 0..count{score[p]/=total}
+            for j in 0..dh{let sum:f64=0.0;for p in 0..count{sum+=score[p]*s.values[l].data[((start+p)%64)*d+off+j]};z.data[off+j]=sum}
+        }
+        let h1=plus(h,pure_strict_packed(z,w[i+3]));h=plus(h1,pure_strict_packed(relu_tensor(pure_strict_packed(rms_norm(h1),w[i+4])),w[i+5]))
+    }
+    s.len+=1;.Some(matmul(rms_norm(h),w[19]))
+}
+priv fn ring_entry(steps:u64) needs {std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.tasks.Tasks} fails {std.sys.IoError}{
+ assert steps==8 || steps==193 || steps==512
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?;let tok=full_byte_tokenizer()
+ let pre=tok.encode("The quiet morning light falls across the river.",false);assert pre.len()==48
+ let g=new10(c);let times=Vec.filled<u64>(4,0);let overlaps=Vec.filled<u64>(1,0)
+ let .Some(z)=g.prefill10_strict48_worker(pre.view_of(),w,2,mut times,mut overlaps) else{assert false;return}
+ let seq=pre.clone();let next=online_best(z);seq.push(next);let data:Vec<u8>=[];for x in z.data{data.push_u64_le(x.to_bits())}
+ let before:u64=0;let after:u64=0
+ for j in 1..steps{
+  let t=std.sys.Clock.now();let .Some(y)=g.decode10_pure_rolling(next,w) else{assert false;return};let dt=std.sys.Clock.now()-t
+  if j<=16{before+=dt}else{after+=dt}
+  next=online_best(y);seq.push(next);for x in y.data{data.push_u64_le(x.to_bits())}
+ }
+ let n=if g.len<64{g.len}else{64u64};assert g.len==48+steps-1 && g.keys.len()==3 && g.values.len()==3
+ let cache:Vec<u8>=[];for l in 0..3u64{assert g.keys[l].rows==n && g.values[l].rows==n && g.keys[l].data.len()==n*640 && g.values[l].data.len()==n*640;for x in g.keys[l].data{cache.push_u64_le(x.to_bits())};for x in g.values[l].data{cache.push_u64_le(x.to_bits())}}
+ let ids:Vec<u8>=[];for x in seq{ids.push_u64_le(x)}
+ std.sys.Fs.write_atomic("ring-$steps-logits.bin",data.view_of())?;std.sys.Fs.write_atomic("ring-$steps-ids.bin",ids.view_of())?;std.sys.Fs.write_atomic("ring-$steps-kv.bin",cache.view_of())?
+ std.sys.Stdio.write_out("RING,$steps,${data.len()/8},${cache.len()},$before,$after\n")?
+}
+
+
+priv fn ring_heldout() needs {std.sys.Fs,std.sys.Stdio,std.tasks.Tasks,std.sys.Clock} fails {std.sys.IoError}{
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?
+ for ix in 0..4u64{
+ let raw=std.sys.Fs.read_regular_bounded("holdout-$ix.txt",4096)?;assert raw.len()>=48 && raw.len()<=1024
+ let pre:Vec<u64>=[0];for j in 0..47u64{pre.push(raw.view_of()[j].to_u64()+3)}
+ let g=new10(c);let times=Vec.filled<u64>(4,0);let overlaps=Vec.filled<u64>(1,0)
+ let .Some(z)=g.prefill10_strict48_worker(pre.view_of(),w,2,mut times,mut overlaps) else{assert false;return}
+ let data:Vec<u8>=[];for x in z.data{data.push_u64_le(x.to_bits())}
+ for j in 47..raw.len()-1{let id=raw.view_of()[j].to_u64()+3;let .Some(y)=g.decode10_pure_rolling(id,w) else{assert false;return};for x in y.data{data.push_u64_le(x.to_bits())}}
+ assert data.len()==raw.len()*259*8 && g.len==raw.len()
+ for l in 0..3u64{assert g.keys[l].data.len()==64*640 && g.values[l].data.len()==64*640}
+ std.sys.Fs.write_atomic("ring-quality-$ix.bin",data.view_of())?;std.sys.Stdio.write_out("RINGHELD,$ix,${raw.len()},${data.len()/8}\n")?
+ }
+}
+
+
+priv fn ring_warm(steps:u64) needs {std.sys.Fs,std.sys.Stdio,std.sys.Clock,std.tasks.Tasks} fails {std.sys.IoError}{
+ assert steps==193 || steps==512
+ let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let w=cpu10_load_packed(c)?;let tok=full_byte_tokenizer();let pre=tok.encode("The quiet morning light falls across the river.",false);assert pre.len()==48
+ for trial in 0..3u64{
+ let g=new10(c);let times=Vec.filled<u64>(4,0);let overlaps=Vec.filled<u64>(1,0);let dur=Vec.filled<u64>(steps-1,0)
+ let start=std.sys.Clock.now();let .Some(z)=g.prefill10_strict48_worker(pre.view_of(),w,2,mut times,mut overlaps) else{assert false;return};let p1=std.sys.Clock.now()
+ let next=online_best(z);let a=std.sys.Clock.now()
+ for j in 1..steps{let t=std.sys.Clock.now();let .Some(y)=g.decode10_pure_rolling(next,w) else{assert false;return};next=online_best(y);dur[j-1]=std.sys.Clock.now()-t}
+ let b=std.sys.Clock.now();assert g.len==48+steps-1
+ if trial>0{std.sys.Stdio.write_out("RWB,$steps,$trial,${p1-start},${a-start},${b-a},$next\n")?;for j in 0..dur.len(){std.sys.Stdio.write_out("RSTEP,$trial,$j,${dur[j]}\n")?}}
+ }
+}
+

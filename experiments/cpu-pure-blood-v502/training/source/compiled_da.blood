@@ -1,0 +1,50 @@
+namespace aktivra
+pub fn compiled_da(a:[f64],g:[f64],mut d:Vec<f64>,r:u64,k:u64,c:u64){
+assert a.len()==r*k && g.len()==k*c && d.len()==r*c
+let i=0u64
+while i+4<=r {let j=0u64
+while j+4<=c {
+let z0_0=std.simd.f64x4.load_slice(d.view_of(),(i+0)*c+j+0)
+let z1_0=std.simd.f64x4.load_slice(d.view_of(),(i+1)*c+j+0)
+let z2_0=std.simd.f64x4.load_slice(d.view_of(),(i+2)*c+j+0)
+let z3_0=std.simd.f64x4.load_slice(d.view_of(),(i+3)*c+j+0)
+for h in 0..k {
+let g0=std.simd.f64x4.load_slice(g,h*c+j+0)
+let a0=std.simd.f64x4.splat(a[(i+0)*k+h])
+z0_0=std.simd.f64x4.add(z0_0,std.simd.f64x4.mul(g0,a0))
+let a1=std.simd.f64x4.splat(a[(i+1)*k+h])
+z1_0=std.simd.f64x4.add(z1_0,std.simd.f64x4.mul(g0,a1))
+let a2=std.simd.f64x4.splat(a[(i+2)*k+h])
+z2_0=std.simd.f64x4.add(z2_0,std.simd.f64x4.mul(g0,a2))
+let a3=std.simd.f64x4.splat(a[(i+3)*k+h])
+z3_0=std.simd.f64x4.add(z3_0,std.simd.f64x4.mul(g0,a3))
+}
+std.simd.f64x4.store_slice(z0_0,mut d,(i+0)*c+j+0)
+std.simd.f64x4.store_slice(z1_0,mut d,(i+1)*c+j+0)
+std.simd.f64x4.store_slice(z2_0,mut d,(i+2)*c+j+0)
+std.simd.f64x4.store_slice(z3_0,mut d,(i+3)*c+j+0)
+j+=4
+}
+while j<c {
+let z0=d[(i+0)*c+j]
+let z1=d[(i+1)*c+j]
+let z2=d[(i+2)*c+j]
+let z3=d[(i+3)*c+j]
+for h in 0..k {let x=g[h*c+j]
+z0+=x*a[(i+0)*k+h]
+z1+=x*a[(i+1)*k+h]
+z2+=x*a[(i+2)*k+h]
+z3+=x*a[(i+3)*k+h]
+}
+d[(i+0)*c+j]=z0
+d[(i+1)*c+j]=z1
+d[(i+2)*c+j]=z2
+d[(i+3)*c+j]=z3
+j+=1
+}
+i+=4
+}
+while i<r {for j in 0..c {let z=d[i*c+j];for h in 0..k {
+z+=g[h*c+j]*a[i*k+h]
+};d[i*c+j]=z};i+=1}
+}

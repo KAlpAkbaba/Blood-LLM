@@ -1,0 +1,128 @@
+{
+  "scope": "Opt-in local research, matched FP64 model/checkpoints, synthetic fixtures; not general LLM or fully independent toolchain.",
+  "cpu": {
+    "v487": {
+      "prompt_tokens": 6,
+      "threads": 1,
+      "pp_ms": [
+        8.74815,
+        9.74785
+      ],
+      "ttft_ms": [
+        8.748525,
+        10.040175
+      ],
+      "pairs": 10,
+      "wins": 9
+    },
+    "v491": {
+      "prompt_tokens": 48,
+      "threads": 2,
+      "pp_ms": [
+        22.159625,
+        11.03005
+      ],
+      "ttft_ms": [
+        22.159925,
+        11.365425
+      ],
+      "tg_byte_tokens_s": [
+        309.3163572667,
+        283.5442209057
+      ],
+      "pairs": 10
+    },
+    "v498": {
+      "prompt_tokens": 64,
+      "threads": 2,
+      "pp_ms": [
+        24.805275,
+        14.22445
+      ],
+      "ttft_ms": [
+        24.805675,
+        14.472425
+      ],
+      "byte_exact_files": 13,
+      "holdout_logits": 921004,
+      "seed_logits": 49728,
+      "canonical_logits": 16576,
+      "pairs": 10
+    },
+    "v501": {
+      "window_tokens": 64,
+      "prompt_tokens": 48,
+      "generated_193": {
+        "tg": [
+          268.1113214,
+          232.9018146
+        ],
+        "paired_gain": 0.129777,
+        "wins": 5
+      },
+      "generated_512": {
+        "tg": [
+          295.2298403,
+          241.9479302
+        ],
+        "paired_gain": 0.2202206,
+        "wins": 5,
+        "p95_ms": [
+          4.35335,
+          5.5843
+        ],
+        "rss_mb": [
+          330.752,
+          747.241472
+        ],
+        "boundary_pre_post_ms": [
+          3.517146875,
+          3.385508384
+        ]
+      },
+      "pairs": 5
+    },
+    "v502": {
+      "model": "1M FP64",
+      "steps": 32,
+      "training_ms": [
+        1041.3477,
+        670.885
+      ],
+      "rss_mb": [
+        127.004672,
+        598.396928
+      ],
+      "pairs": 5,
+      "proof_4step_exact": true,
+      "proof_32step_exact": true,
+      "torch_max_abs_weight_diff": 7.67716168414978e-11
+    }
+  },
+  "quality": {
+    "v499": {
+      "generated": [
+        193,
+        512
+      ],
+      "logits": 206941,
+      "max_abs_logit": 4.796163466380676e-14,
+      "max_abs_kv": 4.973799150320701e-14,
+      "all_argmax_equal": true,
+      "kv_bytes": 1966080
+    },
+    "v500": {
+      "targets": 3556,
+      "logits": 921004,
+      "max_abs_logit": 5.684341886080802e-14,
+      "correct": 528,
+      "majority_baseline": 528,
+      "ppl": [
+        65.02633419856632,
+        65.02633419856632
+      ],
+      "all_argmax_equal": true
+    }
+  },
+  "order": "Blood, PyTorch"
+}

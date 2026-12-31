@@ -21,6 +21,11 @@ See [UPDATE-EVIDENCE.md](UPDATE-EVIDENCE.md) and [BUILD-LARGE.md](BUILD-LARGE.md
 
 [V276 GPU inference snapshot](experiments/gpu-infer-10m-fp64-v276/README.md): same-weight 10.16M FP64 native Blood vs optimized PyTorch KV, true prefill 1.74--2.23x faster; short/medium/long generation paired +30.1%/+58.7%/+29.3%, 5/5, 10/10, 10/10. Peak host RSS lower; raw weights unchanged. Independent held-out token choices agree, but absolute next-byte accuracy is only 14.85% (majority baseline), not chat quality. Numerical results are not bit-identical; this is an opt-in experimental snapshot, not the default engine, not GPU Training parity. Source and aggregate evidence included. Prior tagged release remains v1.1.0-alpha.2.
 
+
+## 2027-01-01 experimental pure-Blood CPU inference and training update
+
+[V487–V502 CPU research snapshot](experiments/cpu-pure-blood-v502/README.md): no project native math library/FFI for these CPU experiments. On the same 10M FP64 fixed workloads, 512-token rolling-window generation is 295 vs 242 byte-tokens/s (+22.0% paired, 5/5), with host RSS 331 vs 747 MB. 6-token CPU prefill is ahead; 48/64 prefill (22.16/24.81 vs 11.03/14.22 ms) remains behind. The 1M 32-step pure Blood training checkpoint is bit-exact against the existing reference, final weights closely match independent PyTorch, but training is 1.041 vs 0.671 s. Independent quality still matches the low majority baseline. Source and aggregates only; upstream compiler/linker and OS dependencies remain. No change to default trainer, license, or previous tagged release.
+
 ## Quick start
 See [BUILD.md](BUILD.md) for official prerequisites, native build and simple reproducible smoke, and [LIMITATIONS.md](LIMITATIONS.md) for failed gates and unsupported use. The source package contains no executables, toolchain, model checkpoints, customer data or external dataset. The small fixtures are original generated examples. See [EVIDENCE.md](EVIDENCE.md) for measured numbers and reproducible work units.
 

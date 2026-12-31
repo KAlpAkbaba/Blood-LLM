@@ -1,0 +1,17 @@
+namespace aktivra
+priv fn scale_append(mut out:Vec<u8>,z:Tensor,last:bool){let a=if last{(z.rows-1)*z.cols}else{0};for j in a..z.data.len(){out.push_u64_le(z.data[j].to_bits())}}
+priv fn bench_entry() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock} fails {std.sys.IoError}{
+    let args=std.os.args();assert args.len()==2 && (args[0]=="train"||args[0]=="infer"||args[0]=="verify") && (args[1]=="cold"||args[1]=="warm")
+    let mode=args[0];let cold=args[1]=="cold";let trials=if cold{1u64}else if mode=="train"{2u64}else{6u64};let c=scale1m_config();let tok=full_byte_tokenizer();let train=text_examples(tok,prose_train_docs());let corpus=v3_corpus_id(train)
+    if mode=="train"{
+        let expected=std.sys.Fs.read_regular_bounded("train-fp64.blmd",40000000)?
+        for i in 0..trials{let t=std.sys.Clock.now();let s=StableState.new(c,train);let a=std.sys.Clock.now();s.advance(c,train,32);let b=std.sys.Clock.now();let ck=stable_checkpoint(tok,c,s);assert ck==expected;if cold||i>0{std.sys.Stdio.write_out("RESULT,train,all,$i,$cold,${a-t},0,0,${b-a},32,${std.hash.crc32c(ck.view_of())}\n")?}}
+        return
+    }
+    let .Some(load)=stable_load("train-fp64.blmd",c,corpus)? else{assert false;return};let w=load.state.weights;let prompts:Vec<str>=["Sabah","The quiet morning light falls across the river."];let labels:Vec<str>=["short","long"]
+    for ix in 0..2u64{let label=labels[ix];let pre=tok.encode(prompts[ix],false);let steps=if ix==0{12u64}else{8u64};let ids=stable_generate(tok,c,w,prompts[ix],steps);assert ids.len()==pre.len()+steps;let z=stable_forward(pre.view_of(),w,c);let ref:Vec<u8>=[];scale_append(mut ref,z,false);let seq=pre.clone();for j in 0..steps{seq.push(ids[pre.len()+j]);let z=stable_forward(seq.view_of(),w,c);scale_append(mut ref,z,true)}
+        let raw:Vec<u8>=[];for id in ids{raw.push_u64_le(id)};std.sys.Fs.write_atomic("$label-ids.bin",raw.view_of())?;std.sys.Fs.write_atomic("$label-logits.bin",ref.view_of())?;std.sys.Stdio.write_out("VERIFY,$label,${ref.len()/8},${std.hash.crc32c(ref.view_of())}\n")?
+        if mode=="verify"{continue};let reps=if ix==0{4u64}else{2u64}
+        for i in 0..trials{let prep=0u64;let prefill=0u64;let decode=0u64;let digest=0u64;for rep in 0..reps{let t=std.sys.Clock.now();let seq=pre.clone();let data:Vec<u8>=[];let a=std.sys.Clock.now();let z=stable_forward(seq.view_of(),w,c);let b=std.sys.Clock.now();prep+=a-t;prefill+=b-a;scale_append(mut data,z,false);for j in 0..steps{seq.push(ids[pre.len()+j]);let t=std.sys.Clock.now();let z=stable_forward(seq.view_of(),w,c);let e=std.sys.Clock.now();decode+=e-t;scale_append(mut data,z,true)};assert data==ref;digest+=std.hash.crc32c(data.view_of()).to_u64()};if cold||i>0{std.sys.Stdio.write_out("RESULT,infer,$label,$i,$cold,$prep,$prefill,$decode,0,$reps,$digest\n")?}}
+    }
+}

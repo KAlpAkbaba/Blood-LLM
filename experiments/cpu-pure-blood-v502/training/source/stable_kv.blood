@@ -1,0 +1,59 @@
+namespace aktivra
+pub struct StableKv {
+    c:StableConfig
+    keys:Vec<Tensor>
+    values:Vec<Tensor>
+    len:u64
+    limit:u64
+}
+pub fn StableKv.new(c:StableConfig,limit:u64)->Option<StableKv>{
+    if c.vocab!=259 || c.width!=176 || c.layers!=4 || c.heads!=4 || c.hidden!=352 || limit==0 || limit>64{return .None}
+    .Some(StableKv{c,keys:[],values:[],len:0,limit})
+}
+pub fn StableKv.reset(mut s:StableKv){s.len=0;s.keys=[];s.values=[]}
+pub fn StableKv.bytes(s:StableKv)->u64{let n=0u64;for x in s.keys{n+=x.data.len()*8};for x in s.values{n+=x.data.len()*8};n}
+pub fn StableKv.live(s:StableKv)->u64{s.len*s.c.width*s.c.layers*16}
+pub fn StableKv.prefill(mut s:StableKv,ids:[u64],w:Vec<Tensor>)->Option<Tensor>{
+    if s.len!=0 || ids.len()==0 || ids.len()>s.limit || w.len()!=26{return .None}
+    for id in ids{if id>=s.c.vocab{return .None}}
+    let c=s.c;let h=zeros(ids.len(),c.width)
+    for i in 0..ids.len(){for j in 0..c.width{h.data[i*c.width+j]=w[0].data[ids[i]*c.width+j]+0.002*(i+1).to_f64()*(j+1).to_f64()}}
+    for l in 0..c.layers{
+        let i=1+6*l;let n=rms_norm(h);let q=matmul(n,w[i]);let k=matmul(n,w[i+1]);let v=matmul(n,w[i+2]);
+
+        let h1=plus(h,matmul(multihead(q,k,v,c.heads),w[i+3]));s.keys.push(move k);s.values.push(move v);h=plus(h1,matmul(relu_tensor(matmul(rms_norm(h1),w[i+4])),w[i+5]))
+    }
+    s.len=ids.len();.Some(matmul(rms_norm(h),w[25]))
+}
+pub fn StableKv.decode(mut s:StableKv,id:u64,w:Vec<Tensor>)->Option<Tensor>{
+    if s.len==0 || s.len>=s.limit || id>=s.c.vocab || w.len()!=26{return .None}
+    let c=s.c;let row=s.len;let d=c.width;let dh=d/c.heads;let h=zeros(1,d)
+    for j in 0..d{h.data[j]=w[0].data[id*d+j]+0.002*(row+1).to_f64()*(j+1).to_f64()}
+    for l in 0..c.layers{
+        let i=1+6*l;let n=rms_norm(h);let q=matmul(n,w[i]);let k=matmul(n,w[i+1]);let v=matmul(n,w[i+2]);
+        for j in 0..d{s.keys[l].data.push(k.data[j]);s.values[l].data.push(v.data[j])};s.keys[l].rows+=1;s.values[l].rows+=1
+        let z=zeros(1,d);let scale=1.0/dh.to_f64().sqrt()
+        for head in 0..c.heads{
+            let off=head*dh;let score=Vec.filled<f64>(row+1,0.0)
+            for p in 0..=row{let dot:f64=0.0;for j in 0..dh{dot+=q.data[off+j]*s.keys[l].data[p*d+off+j]};score[p]=dot*scale}
+            let peak=score[0];for p in 1..=row{if score[p]>peak{peak=score[p]}}
+            let total:f64=0.0;for p in 0..=row{score[p]=(score[p]-peak).exp();total+=score[p]};for p in 0..=row{score[p]/=total}
+            for j in 0..dh{let sum:f64=0.0;for p in 0..=row{sum+=score[p]*s.values[l].data[p*d+off+j]};z.data[off+j]=sum}
+        }
+        let h1=plus(h,matmul(z,w[i+3]));h=plus(h1,matmul(relu_tensor(matmul(rms_norm(h1),w[i+4])),w[i+5]))
+    }
+    s.len+=1;.Some(matmul(rms_norm(h),w[25]))
+}
+priv fn kv_exact(z:Tensor,w:Tensor,row:u64){assert z.rows==1 && z.cols==w.cols;for j in 0..z.cols{assert z.data[j].to_bits()==w.data[row*w.cols+j].to_bits()}}
+test "stable FP64 KV two serial sessions exact, invalid token and max context" {
+    let c=scale1m_config();let w=stable_weights(c);let .Some(a)=StableKv.new(c,64) else{assert false;return};let .Some(b)=StableKv.new(c,4) else{assert false;return}
+    assert a.decode(3,w).is_none() && b.prefill([0,259],w).is_none() && b.len==0
+    let ids:Vec<u64>=[0,3,4];let .Some(p)=a.prefill(ids.view_of(),w) else{assert false;return};let f=stable_forward(ids.view_of(),w,c)
+    for j in 0..p.data.len(){assert p.data[j].to_bits()==f.data[j].to_bits()}
+    let .Some(bp)=b.prefill([0,7],w) else{assert false;return};let .Some(bd)=b.decode(8,w) else{assert false;return};kv_exact(bd,stable_forward([0,7,8],w,c),2)
+    for i in 3..64u64{let id=(i%250)+3;ids.push(id);let .Some(z)=a.decode(id,w) else{assert false;return};if i==3 || i==63{kv_exact(z,stable_forward(ids.view_of(),w,c),i)}}
+    assert a.len==64 && a.decode(3,w).is_none() && a.live()==a.bytes() && a.bytes()==720896
+    assert b.len==3 && b.live()==33792;b.reset();assert b.len==0 && b.live()==0
+    let .Some(r)=b.prefill([0,8],w) else{assert false;return};let rf=stable_forward([0,8],w,c);for j in 0..r.data.len(){assert r.data[j].to_bits()==rf.data[j].to_bits()}
+}
+

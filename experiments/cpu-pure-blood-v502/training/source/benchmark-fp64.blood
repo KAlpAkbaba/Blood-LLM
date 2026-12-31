@@ -1,0 +1,60 @@
+namespace aktivra
+priv fn fp64_bench_append(mut out:Vec<u8>,z:Tensor,last:bool) {
+    let start=if last {(z.rows-1)*z.cols} else {0}
+    for j in start..z.data.len() {out.push_u64_le(z.data[j].to_bits())}
+}
+priv fn old_bench_main() needs {std.sys.Stdio,std.sys.Fs,std.sys.Env,std.sys.Clock} fails {std.sys.IoError} {
+    let args=std.os.args();assert args.len()==2
+    let mode=args[0];let phase=args[1]
+    assert mode=="train" || mode=="infer" || mode=="quality"
+    assert phase=="cold" || phase=="warm"
+    let cold=phase=="cold";let trials=if cold {1u64} else {6u64}
+    let tok=full_byte_tokenizer();let c=stable_default(tok.vocab());let train=text_examples(tok,prose_train_docs());let corpus=v3_corpus_id(train)
+    let prefix=tok.encode("Sabah",false);let suffix=Vec.filled<u64>(12,100)
+    if mode=="train" {
+        for trial in 0..trials {
+            let t=std.sys.Clock.now();let s=StableState.new(c,train);let a=std.sys.Clock.now()
+            s.advance(c,train,64)
+            let b=std.sys.Clock.now()
+            let state=stable_checkpoint(tok,c,s)
+            let expected=std.sys.Fs.read_regular_bounded("train-fp64.blmd",4000000)?
+            assert state==expected
+            let crc=std.hash.crc32c(state.view_of())
+            if cold || trial>0 {std.sys.Stdio.write_out("RESULT,$mode,$trial,$cold,${a-t},0,0,${b-a},1,$crc\n")?}
+        }
+        return
+    }
+    let t=std.sys.Clock.now();let .Some(loaded)=stable_load("train-fp64.blmd",c,corpus)? else {assert false;return};let load=std.sys.Clock.now()-t
+    let w=loaded.state.weights
+    if mode=="quality" {
+        let sets:Vec<Vec<str>>=[prose_train_docs(),prose_val_docs(),prose_test_docs(),prose_challenge_docs()]
+        let labels:Vec<str>=["train","validation","test","challenge"]
+        for i in 0..sets.len() {
+            let m=stable_metrics(text_examples(tok,sets[i]),w,c)
+            std.sys.Stdio.write_out("METRICS,${labels[i]},${m.loss},${m.loss.exp()},${m.correct},${m.total}\n")?
+        }
+        let z=stable_forward(prefix.view_of(),w,c)
+        let data:Vec<u8>=[];fp64_bench_append(mut data,z,false)
+        let ids=prefix.clone()
+        for token in suffix {ids.push(token);let b=stable_forward(ids.view_of(),w,c);fp64_bench_append(mut data,b,true)}
+        assert data.len()==18*259*8
+        std.sys.Fs.write_atomic("fixed-fp64-logits.bin",data.view_of())?
+        return
+    }
+    std.sys.Stdio.write_out("LOAD,$mode,$load\n")?
+    for trial in 0..trials {
+        let setup=0u64;let prefill=0u64;let decode=0u64;let crc=0u64
+        for rep in 0..16u64 {
+            let bytes:Vec<u8>=[]
+            let t=std.sys.Clock.now();let ids=prefix.clone();let a=std.sys.Clock.now();let z=stable_forward(ids.view_of(),w,c);let b=std.sys.Clock.now()
+            setup+=a-t;prefill+=b-a;fp64_bench_append(mut bytes,z,false)
+            for id in suffix {
+                ids.push(id);let x=std.sys.Clock.now();let z=stable_forward(ids.view_of(),w,c);let y=std.sys.Clock.now()
+                decode+=y-x;fp64_bench_append(mut bytes,z,true)
+            }
+            assert bytes.len()==18*259*8
+            crc+=std.hash.crc32c(bytes.view_of()).to_u64()
+        }
+        if cold || trial>0 {std.sys.Stdio.write_out("RESULT,$mode,$trial,$cold,$setup,$prefill,$decode,0,16,$crc\n")?}
+    }
+}
