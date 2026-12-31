@@ -17,6 +17,10 @@ A small transformer training and inference engine implemented independently in B
 - 1M FP64 GPU bounded staged checkpoint loading is locally verified: same exact file and outputs, lower peak host memory and faster readiness than eager. Raw FP64 model bytes unchanged; 1M CPU training remains ~4.4x slower than optimized Torch. Two rejected CPU optimization experiments preserved in evidence.
 
 See [UPDATE-EVIDENCE.md](UPDATE-EVIDENCE.md) and [BUILD-LARGE.md](BUILD-LARGE.md); experimental targets do not replace the supported local text trainer. No checkpoints, binaries or raw private logs are distributed.
+## 2026-12-31 experimental GPU inference research update
+
+[V276 GPU inference snapshot](experiments/gpu-infer-10m-fp64-v276/README.md): same-weight 10.16M FP64 native Blood vs optimized PyTorch KV, true prefill 1.74--2.23x faster; short/medium/long generation paired +30.1%/+58.7%/+29.3%, 5/5, 10/10, 10/10. Peak host RSS lower; raw weights unchanged. Independent held-out token choices agree, but absolute next-byte accuracy is only 14.85% (majority baseline), not chat quality. Numerical results are not bit-identical; this is an opt-in experimental snapshot, not the default engine, not GPU Training parity. Source and aggregate evidence included. Prior tagged release remains v1.1.0-alpha.2.
+
 ## Quick start
 See [BUILD.md](BUILD.md) for official prerequisites, native build and simple reproducible smoke, and [LIMITATIONS.md](LIMITATIONS.md) for failed gates and unsupported use. The source package contains no executables, toolchain, model checkpoints, customer data or external dataset. The small fixtures are original generated examples. See [EVIDENCE.md](EVIDENCE.md) for measured numbers and reproducible work units.
 

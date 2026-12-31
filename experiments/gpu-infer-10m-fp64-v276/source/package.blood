@@ -1,0 +1,3 @@
+Package { name:"aktivra", entry:"aktivra.main", caps:[.Stdio,.Fs,.Env,.Clock], test_caps:[.Fs], ffi:Ffi { symbols:["LoadLibraryA","GetProcAddress","FreeLibrary","QueryPerformanceCounter","QueryPerformanceFrequency","GetCurrentProcess","K32GetProcessMemoryInfo","CreateFileA","GetFileSizeEx","ReadFile","CloseHandle","GetProcessIoCounters","GetProcessHeap","HeapAlloc","HeapFree","@indirect"], windows:Link { libs:["kernel32"] } } }
+
+

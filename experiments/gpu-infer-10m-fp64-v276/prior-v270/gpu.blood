@@ -1,0 +1,489 @@
+namespace aktivra
+@repr(C)
+struct ProcessMemory {
+  cb:u32
+  faults:u32
+  peak_ws:u64
+  ws:u64
+  peak_pp:u64
+  pp:u64
+  peak_np:u64
+  np:u64
+  page:u64
+  peak_page:u64
+  private_usage:u64
+}
+@repr(C)
+struct ProcessIo {reads:u64,writes:u64,others:u64,read_bytes:u64,write_bytes:u64,other_bytes:u64}
+extern service Win {
+  fn load(path:std.ffi.CStr)->u64 = "LoadLibraryA"
+  fn proc(handle:u64,name:std.ffi.CStr)->u64 = "GetProcAddress"
+  fn unload(handle:u64)->i32 = "FreeLibrary"
+  fn ticks(mut out:i64)->i32 = "QueryPerformanceCounter"
+  fn freq(mut out:i64)->i32 = "QueryPerformanceFrequency"
+  fn current_process()->u64 = "GetCurrentProcess"
+  fn heap()->u64 = "GetProcessHeap"
+  fn heap_alloc(heap:u64,flags:u32,size:u64)->u64 = "HeapAlloc"
+  fn heap_free(heap:u64,flags:u32,ptr:u64)->i32 = "HeapFree"
+  fn peak_memory(handle:u64,mut out:ProcessMemory,n:u32)->i32 = "K32GetProcessMemoryInfo"
+  fn open_read(path:std.ffi.CStr,access:u32,share:u32,security:u64,creation:u32,flags:u32,template:u64)->u64 = "CreateFileA"
+  fn size(handle:u64,mut out:i64)->i32 = "GetFileSizeEx"
+  fn read(handle:u64,@ptr mut dst:[u8],n:u32,mut actual:u32,overlapped:u64)->i32 = "ReadFile"
+  fn close(handle:u64)->i32 = "CloseHandle"
+  fn io(handle:u64,mut out:ProcessIo)->i32 = "GetProcessIoCounters"
+}
+extern service Cuda {
+  @indirect fn init(fp:u64,flags:u32)->i32
+  @indirect fn driver_version(fp:u64,mut out:i32)->i32
+  @indirect fn device_get(fp:u64,mut out:i32,ordinal:i32)->i32
+  @indirect fn context_create(fp:u64,mut ctx:u64,flags:u32,dev:i32)->i32
+  @indirect fn context_destroy(fp:u64,ctx:u64)->i32
+  @indirect fn alloc(fp:u64,mut ptr:u64,n:u64)->i32
+  @indirect fn free(fp:u64,ptr:u64)->i32
+  @indirect fn h2d_float(fp:u64,dst:u64,@ptr src:[f64],n:u64)->i32
+  @indirect fn h2d_args(fp:u64,dst:u64,@ptr src:[u64],n:u64)->i32
+  @indirect fn d2h_float(fp:u64,@ptr mut dst:[f64],src:u64,n:u64)->i32
+  @indirect fn module_load(fp:u64,mut m:u64,ptx:std.ffi.CStr)->i32
+  @indirect fn module_unload(fp:u64,m:u64)->i32
+  @indirect fn module_global(fp:u64,mut d:u64,mut bytes:u64,m:u64,name:std.ffi.CStr)->i32
+  @indirect fn module_func(fp:u64,mut f:u64,m:u64,name:std.ffi.CStr)->i32
+  @indirect fn launch(fp:u64,f:u64,gx:u32,gy:u32,gz:u32,bx:u32,by:u32,bz:u32,shared:u32,stream:u64,kernel_params:u64,extra:u64)->i32
+  @indirect fn ev_create(fp:u64,mut ev:u64,flags:u32)->i32
+  @indirect fn ev_record(fp:u64,ev:u64,stream:u64)->i32
+  @indirect fn ev_sync(fp:u64,ev:u64)->i32
+  @indirect fn ev_elapsed(fp:u64,mut ms:f32,start:u64,end:u64)->i32
+  @indirect fn ev_destroy(fp:u64,ev:u64)->i32
+  @indirect fn mem_info(fp:u64,mut free:u64,mut total:u64)->i32
+  @indirect fn sync(fp:u64)->i32
+}
+fn gpu_ptx()->std.ffi.CStr { c".version 7.0\n.target sm_70\n.address_size 64\n.visible .entry embed(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p;\n .reg .b32 %i,%t,%b,%r,%j,%m,%w,%total,%id,%wi,%r1,%j1;\n .reg .b64 %a,%bb,%c,%m64,%w64,%oo,%oi,%ow,%pa,%pb,%pc,%id64;\n .reg .f64 %rf,%jf,%pos,%val;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %m64,[p3];ld.param.u64 %w64,[p4];cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;\n mul.lo.u32 %total,%m,%w;setp.ge.u32 %p,%i,%total;@%p bra END;\n div.u32 %r,%i,%w;rem.u32 %j,%i,%w;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n mul.wide.u32 %oi,%r,8; add.u64 %pa,%a,%oi; ld.global.u64 %id64,[%pa]; cvt.u32.u64 %id,%id64;\n mul.lo.u32 %wi,%id,%w; add.u32 %wi,%wi,%j;\n mul.wide.u32 %ow,%wi,8; add.u64 %pb,%bb,%ow; ld.global.f64 %val,[%pb];\n add.u32 %r1,%r,1; add.u32 %j1,%j,1;\n cvt.rn.f64.u32 %rf,%r1; cvt.rn.f64.u32 %jf,%j1;\n mul.rn.f64 %pos,%rf,0d3F60624DD2F1A9FC; mul.rn.f64 %pos,%pos,%jf; add.rn.f64 %val,%val,%pos;\n mul.wide.u32 %oo,%i,8; add.u64 %pc,%c,%oo; st.global.f64 [%pc],%val;\n END:ret;\n}\n.visible .entry rms(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .shared .align 8 .b8 rs[5128];\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%m,%w,%j,%base,%idx;\n .reg .b64 %a,%c,%m64,%w64,%off,%pa,%pc,%sb,%sp;\n .reg .f64 %val,%prod,%sum,%wf,%den;\n mov.u32 %t,%tid.x;mov.u32 %i,%ctaid.x;\n ld.param.u64 %m64,[p3];ld.param.u64 %w64,[p4];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;\n setp.ge.u32 %p,%i,%m;@%p bra RP_DONE;\n ld.param.u64 %a,[p0];ld.param.u64 %c,[p2];mov.u64 %sb,rs;\n mul.lo.u32 %base,%i,%w;mov.u32 %j,%t;\n RP_SQUARE:\n setp.ge.u32 %p,%j,%w;@%p bra RP_SQUARE_SYNC;\n add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;ld.global.f64 %val,[%pa];mul.rn.f64 %prod,%val,%val;\n mul.wide.u32 %off,%j,8;add.u64 %sp,%sb,%off;st.shared.f64 [%sp],%prod;\n add.u32 %j,%j,64;bra RP_SQUARE;\n RP_SQUARE_SYNC: bar.sync 0;\n setp.ne.u32 %p,%t,0;@%p bra RP_DEN_SYNC;\n mov.u32 %j,0;mov.f64 %sum,0d0000000000000000;\n RP_SUM: mul.wide.u32 %off,%j,8;add.u64 %sp,%sb,%off;ld.shared.f64 %prod,[%sp];add.rn.f64 %sum,%sum,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%w;@%q bra RP_SUM;\n cvt.rn.f64.u32 %wf,%w;div.rn.f64 %den,%sum,%wf;\n add.rn.f64 %den,%den,0d3EE4F8B588E368F1;sqrt.rn.f64 %den,%den;st.shared.f64 [%sb+5120],%den;\n RP_DEN_SYNC: bar.sync 0;\n ld.shared.f64 %den,[%sb+5120];mov.u32 %j,%t;\n RP_OUTPUT:\n setp.ge.u32 %p,%j,%w;@%p bra RP_DONE;\n add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;add.u64 %pc,%c,%off;\n ld.global.f64 %val,[%pa];div.rn.f64 %val,%val,%den;st.global.f64 [%pc],%val;\n add.u32 %j,%j,64;bra RP_OUTPUT;\n RP_DONE: ret;\n}\n.visible .entry mm(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%k,%n,%total,%row,%col,%j,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%k64,%n64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f64 %x,%y,%z,%prod,%old;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %m64,[p3];ld.param.u64 %k64,[p4];ld.param.u64 %n64,[p5];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %k,%k64;cvt.u32.u64 %n,%n64;\n mul.lo.u32 %total,%m,%n;setp.ge.u32 %p,%i,%total;@%p bra KD;\n div.u32 %row,%i,%n;rem.u32 %col,%i,%n;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n mov.f64 %z,0d0000000000000000;mov.u32 %j,0;\n KL:\n mul.lo.u32 %ia,%row,%k;add.u32 %ia,%ia,%j;mul.lo.u32 %ib,%j,%n;add.u32 %ib,%ib,%col;\n mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%k;@%q bra KL;\n mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc; st.global.f64 [%pc],%z;\n KD:ret;\n}\n.visible .entry score(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%w,%hcount,%dim,%rsq,%total,%head,%rest,%row,%col,%j,%base,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f64 %x,%y,%z,%prod,%df,%factor;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %m64,[p3];ld.param.u64 %w64,[p4];ld.param.u64 %h64,[p5];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;\n mul.lo.u32 %rsq,%m,%m;mul.lo.u32 %total,%rsq,%hcount;setp.ge.u32 %p,%i,%total;@%p bra END;\n div.u32 %head,%i,%rsq;rem.u32 %rest,%i,%rsq;div.u32 %row,%rest,%m;rem.u32 %col,%rest,%m;\n div.u32 %dim,%w,%hcount;mul.lo.u32 %base,%head,%dim;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n mov.f64 %z,0d0000000000000000;mov.u32 %j,0;\n LOOP: mul.lo.u32 %ia,%row,%w;add.u32 %ia,%ia,%base;add.u32 %ia,%ia,%j; mul.lo.u32 %ib,%col,%w;add.u32 %ib,%ib,%base;add.u32 %ib,%ib,%j;\n mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%dim;@%q bra LOOP;\n cvt.rn.f64.u32 %df,%dim;sqrt.rn.f64 %df,%df;div.rn.f64 %factor,0d3FF0000000000000,%df;mul.rn.f64 %z,%z,%factor;\n mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;st.global.f64 [%pc],%z;\n END:ret;\n}\n.visible .entry softmax(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .shared .align 8 .b8 sf[528];\n .reg .f64 %er,%enf,%es,%et,%ed,%el;\n .reg .s32 %en,%ebits;\n .reg .b64 %eb;\n .reg .u32 %ej;\n .reg .pred %ep,%p,%q;\n .reg .b32 %i,%t,%m,%hcount,%total,%row,%base,%j,%idx;\n .reg .b64 %a,%c,%m64,%h64,%off,%pa,%pc,%sb,%sp;\n .reg .f64 %peak,%val,%sum,%e;\n mov.u32 %t,%tid.x;mov.u32 %i,%ctaid.x;\n ld.param.u64 %m64,[p3];ld.param.u64 %h64,[p4];cvt.u32.u64 %m,%m64;cvt.u32.u64 %hcount,%h64;\n mul.lo.u32 %total,%m,%hcount;setp.ge.u32 %p,%i,%total;@%p bra SXP_DONE;\n rem.u32 %row,%i,%m;mul.lo.u32 %base,%i,%m;\n ld.param.u64 %a,[p0];ld.param.u64 %c,[p2];mov.u64 %sb,sf;\n setp.ne.u32 %p,%t,0;@%p bra SXP_PEAK_SYNC;\n mul.wide.u32 %off,%base,8;add.u64 %pa,%a,%off;ld.global.f64 %peak,[%pa];mov.u32 %j,0;\n SXP_PEAK:\n add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;ld.global.f64 %val,[%pa];\n max.f64 %peak,%peak,%val;add.u32 %j,%j,1;setp.le.u32 %q,%j,%row;@%q bra SXP_PEAK;\n st.shared.f64 [%sb+512],%peak;\n SXP_PEAK_SYNC: bar.sync 0;\n mov.f64 %e,0d0000000000000000;\n setp.gt.u32 %p,%t,%row;@%p bra SXP_STORE;\n add.u32 %idx,%base,%t;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;ld.global.f64 %val,[%pa];ld.shared.f64 %peak,[%sb+512];\n sub.rn.f64 %val,%val,%peak;setp.lt.f64 %ep,%val,0dC085E00000000000;@%ep bra SXP_STORE;\n mul.rn.f64 %er,%val,0d3FF71547652B82FE;cvt.rmi.s32.f64 %en,%er;cvt.rn.f64.s32 %enf,%en;\n mul.rn.f64 %er,%enf,0d3FE62E42FEFA39EF;sub.rn.f64 %er,%val,%er;\n mov.f64 %es,0d3FF0000000000000;mov.f64 %et,0d3FF0000000000000;mov.u32 %ej,1;\n SXP_EXP: cvt.rn.f64.u32 %ed,%ej;mul.rn.f64 %et,%et,%er;div.rn.f64 %et,%et,%ed;add.rn.f64 %es,%es,%et;add.u32 %ej,%ej,1;setp.le.u32 %ep,%ej,20;@%ep bra SXP_EXP;\n add.s32 %ebits,%en,1023;cvt.u64.s32 %eb,%ebits;shl.b64 %eb,%eb,52;mov.b64 %el,%eb;mul.rn.f64 %e,%es,%el;\n SXP_STORE: mul.wide.u32 %off,%t,8;add.u64 %sp,%sb,%off;st.shared.f64 [%sp],%e;\n bar.sync 0;\n setp.ne.u32 %p,%t,0;@%p bra SXP_SUM_SYNC;\n mov.u32 %j,0;mov.f64 %sum,0d0000000000000000;\n SXP_SUM: mul.wide.u32 %off,%j,8;add.u64 %sp,%sb,%off;ld.shared.f64 %e,[%sp];add.rn.f64 %sum,%sum,%e;\n add.u32 %j,%j,1;setp.le.u32 %q,%j,%row;@%q bra SXP_SUM;\n st.shared.f64 [%sb+520],%sum;\n SXP_SUM_SYNC: bar.sync 0;\n setp.ge.u32 %p,%t,%m;@%p bra SXP_DONE;\n mov.f64 %val,0d0000000000000000;setp.gt.u32 %p,%t,%row;@%p bra SXP_OUTPUT;\n mul.wide.u32 %off,%t,8;add.u64 %sp,%sb,%off;ld.shared.f64 %e,[%sp];ld.shared.f64 %sum,[%sb+520];div.rn.f64 %val,%e,%sum;\n SXP_OUTPUT: add.u32 %idx,%base,%t;mul.wide.u32 %off,%idx,8;add.u64 %pc,%c,%off;st.global.f64 [%pc],%val;\n SXP_DONE: ret;\n}\n.visible .entry context(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%w,%hcount,%dim,%rsq,%total,%head,%rest,%row,%col,%j,%base,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f64 %x,%y,%z,%prod,%df,%factor;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %m64,[p3];ld.param.u64 %w64,[p4];ld.param.u64 %h64,[p5];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;\n mul.lo.u32 %total,%m,%w;setp.ge.u32 %p,%i,%total;@%p bra END;\n div.u32 %row,%i,%w;rem.u32 %col,%i,%w;div.u32 %dim,%w,%hcount;div.u32 %head,%col,%dim;mul.lo.u32 %base,%head,%m;add.u32 %base,%base,%row;mul.lo.u32 %base,%base,%m;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n mov.f64 %z,0d0000000000000000;mov.u32 %j,0;\n LOOP: add.u32 %ia,%base,%j; mul.lo.u32 %ib,%j,%w;add.u32 %ib,%ib,%col;\n mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra LOOP;\n \n mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;st.global.f64 [%pc],%z;\n END:ret;\n}\n.visible .entry residual(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%n;\n .reg .b64 %a,%bb,%c,%n64,%off,%pa,%pb,%pc;\n .reg .f64 %x,%y,%z;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %n64,[p3];cvt.u32.u64 %n,%n64;setp.ge.u32 %p,%i,%n;@%p bra END;\n ld.param.u64 %a,[p0];ld.param.u64 %c,[p2];mul.wide.u32 %off,%i,8;\n add.u64 %pa,%a,%off;add.u64 %pc,%c,%off;ld.global.f64 %x,[%pa];ld.param.u64 %bb,[p1];add.u64 %pb,%bb,%off;ld.global.f64 %y,[%pb];\n add.rn.f64 %z,%x,%y; st.global.f64 [%pc],%z;\n END:ret;\n}\n.visible .entry relu(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%n;\n .reg .b64 %a,%bb,%c,%n64,%off,%pa,%pb,%pc;\n .reg .f64 %x,%y,%z;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %n64,[p3];cvt.u32.u64 %n,%n64;setp.ge.u32 %p,%i,%n;@%p bra END;\n ld.param.u64 %a,[p0];ld.param.u64 %c,[p2];mul.wide.u32 %off,%i,8;\n add.u64 %pa,%a,%off;add.u64 %pc,%c,%off;ld.global.f64 %x,[%pa];\n max.f64 %z,%x,0d0000000000000000; st.global.f64 [%pc],%z;\n END:ret;\n}\n.visible .entry embed_pos(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p;\n .reg .b32 %i,%t,%b,%r,%j,%m,%w,%total,%id,%wi,%r1,%j1;\n .reg .b64 %a,%bb,%c,%m64,%w64,%oo,%oi,%ow,%pa,%pb,%pc,%id64;\n .reg .f64 %rf,%jf,%pos,%val;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %m64,[p3];ld.param.u64 %w64,[p4];cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;\n mul.lo.u32 %total,%m,%w;setp.ge.u32 %p,%i,%total;@%p bra END;\n div.u32 %r,%i,%w;rem.u32 %j,%i,%w;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n mul.wide.u32 %oi,%r,8; add.u64 %pa,%a,%oi; ld.global.u64 %id64,[%pa]; cvt.u32.u64 %id,%id64;\n mul.lo.u32 %wi,%id,%w; add.u32 %wi,%wi,%j;\n mul.wide.u32 %ow,%wi,8; add.u64 %pb,%bb,%ow; ld.global.f64 %val,[%pb];\n ld.param.u64 %m64,[p5];cvt.u32.u64 %r1,%m64;add.u32 %r1,%r1,1; add.u32 %j1,%j,1;\n cvt.rn.f64.u32 %rf,%r1; cvt.rn.f64.u32 %jf,%j1;\n mul.rn.f64 %pos,%rf,0d3F60624DD2F1A9FC; mul.rn.f64 %pos,%pos,%jf; add.rn.f64 %val,%val,%pos;\n mul.wide.u32 %oo,%i,8; add.u64 %pc,%c,%oo; st.global.f64 [%pc],%val;\n END:ret;\n}\n.visible .entry score_last(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%w,%hcount,%dim,%rsq,%total,%head,%rest,%row,%col,%j,%base,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f64 %x,%y,%z,%prod,%df,%factor;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %m64,[p3];ld.param.u64 %w64,[p4];ld.param.u64 %h64,[p5];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;\n mul.lo.u32 %total,%m,%hcount;setp.ge.u32 %p,%i,%total;@%p bra END;\n div.u32 %head,%i,%m;rem.u32 %col,%i,%m;mov.u32 %row,0;\n div.u32 %dim,%w,%hcount;mul.lo.u32 %base,%head,%dim;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n mov.f64 %z,0d0000000000000000;mov.u32 %j,0;\n LOOP: mul.lo.u32 %ia,%row,%w;add.u32 %ia,%ia,%base;add.u32 %ia,%ia,%j; mul.lo.u32 %ib,%col,%w;add.u32 %ib,%ib,%base;add.u32 %ib,%ib,%j;\n mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%dim;@%q bra LOOP;\n cvt.rn.f64.u32 %df,%dim;sqrt.rn.f64 %df,%df;div.rn.f64 %factor,0d3FF0000000000000,%df;mul.rn.f64 %z,%z,%factor;\n mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;st.global.f64 [%pc],%z;\n END:ret;\n}\n.visible .entry softmax_last(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .shared .align 8 .b8 sf[528];\n .reg .f64 %er,%enf,%es,%et,%ed,%el;\n .reg .s32 %en,%ebits;\n .reg .b64 %eb;\n .reg .u32 %ej;\n .reg .pred %ep,%p,%q;\n .reg .b32 %i,%t,%m,%hcount,%total,%row,%base,%j,%idx;\n .reg .b64 %a,%c,%m64,%h64,%off,%pa,%pc,%sb,%sp;\n .reg .f64 %peak,%val,%sum,%e;\n mov.u32 %t,%tid.x;mov.u32 %i,%ctaid.x;\n ld.param.u64 %m64,[p3];ld.param.u64 %h64,[p4];cvt.u32.u64 %m,%m64;cvt.u32.u64 %hcount,%h64;\n mov.u32 %total,%hcount;setp.ge.u32 %p,%i,%total;@%p bra SXP_DONE;\n sub.u32 %row,%m,1;mul.lo.u32 %base,%i,%m;\n ld.param.u64 %a,[p0];ld.param.u64 %c,[p2];mov.u64 %sb,sf;\n setp.ne.u32 %p,%t,0;@%p bra SXP_PEAK_SYNC;\n mul.wide.u32 %off,%base,8;add.u64 %pa,%a,%off;ld.global.f64 %peak,[%pa];mov.u32 %j,0;\n SXP_PEAK:\n add.u32 %idx,%base,%j;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;ld.global.f64 %val,[%pa];\n max.f64 %peak,%peak,%val;add.u32 %j,%j,1;setp.le.u32 %q,%j,%row;@%q bra SXP_PEAK;\n st.shared.f64 [%sb+512],%peak;\n SXP_PEAK_SYNC: bar.sync 0;\n mov.f64 %e,0d0000000000000000;\n setp.gt.u32 %p,%t,%row;@%p bra SXP_STORE;\n add.u32 %idx,%base,%t;mul.wide.u32 %off,%idx,8;add.u64 %pa,%a,%off;ld.global.f64 %val,[%pa];ld.shared.f64 %peak,[%sb+512];\n sub.rn.f64 %val,%val,%peak;setp.lt.f64 %ep,%val,0dC085E00000000000;@%ep bra SXP_STORE;\n mul.rn.f64 %er,%val,0d3FF71547652B82FE;cvt.rmi.s32.f64 %en,%er;cvt.rn.f64.s32 %enf,%en;\n mul.rn.f64 %er,%enf,0d3FE62E42FEFA39EF;sub.rn.f64 %er,%val,%er;\n mov.f64 %es,0d3FF0000000000000;mov.f64 %et,0d3FF0000000000000;mov.u32 %ej,1;\n SXP_EXP: cvt.rn.f64.u32 %ed,%ej;mul.rn.f64 %et,%et,%er;div.rn.f64 %et,%et,%ed;add.rn.f64 %es,%es,%et;add.u32 %ej,%ej,1;setp.le.u32 %ep,%ej,20;@%ep bra SXP_EXP;\n add.s32 %ebits,%en,1023;cvt.u64.s32 %eb,%ebits;shl.b64 %eb,%eb,52;mov.b64 %el,%eb;mul.rn.f64 %e,%es,%el;\n SXP_STORE: mul.wide.u32 %off,%t,8;add.u64 %sp,%sb,%off;st.shared.f64 [%sp],%e;\n bar.sync 0;\n setp.ne.u32 %p,%t,0;@%p bra SXP_SUM_SYNC;\n mov.u32 %j,0;mov.f64 %sum,0d0000000000000000;\n SXP_SUM: mul.wide.u32 %off,%j,8;add.u64 %sp,%sb,%off;ld.shared.f64 %e,[%sp];add.rn.f64 %sum,%sum,%e;\n add.u32 %j,%j,1;setp.le.u32 %q,%j,%row;@%q bra SXP_SUM;\n st.shared.f64 [%sb+520],%sum;\n SXP_SUM_SYNC: bar.sync 0;\n setp.ge.u32 %p,%t,%m;@%p bra SXP_DONE;\n mov.f64 %val,0d0000000000000000;setp.gt.u32 %p,%t,%row;@%p bra SXP_OUTPUT;\n mul.wide.u32 %off,%t,8;add.u64 %sp,%sb,%off;ld.shared.f64 %e,[%sp];ld.shared.f64 %sum,[%sb+520];div.rn.f64 %val,%e,%sum;\n SXP_OUTPUT: add.u32 %idx,%base,%t;mul.wide.u32 %off,%idx,8;add.u64 %pc,%c,%off;st.global.f64 [%pc],%val;\n SXP_DONE: ret;\n}\n.visible .entry context_last(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%w,%hcount,%dim,%rsq,%total,%head,%rest,%row,%col,%j,%base,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f64 %x,%y,%z,%prod,%df,%factor;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %m64,[p3];ld.param.u64 %w64,[p4];ld.param.u64 %h64,[p5];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;\n mov.u32 %total,%w;setp.ge.u32 %p,%i,%total;@%p bra END;\n mov.u32 %row,0;mov.u32 %col,%i;div.u32 %dim,%w,%hcount;div.u32 %head,%col,%dim;mul.lo.u32 %base,%head,%m;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n mov.f64 %z,0d0000000000000000;mov.u32 %j,0;\n LOOP: add.u32 %ia,%base,%j; mul.lo.u32 %ib,%j,%w;add.u32 %ib,%ib,%col;\n mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra LOOP;\n \n mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;st.global.f64 [%pc],%z;\n END:ret;\n}\n.visible .entry mm_vec(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .shared .align 8 .b8 products[40960];\n .reg .pred %p,%q;\n .reg .b32 %t,%b,%col,%lc,%j,%k,%n,%idx,%ib;\n .reg .b64 %a,%bb,%c,%k64,%n64,%oa,%ob,%os,%pa,%pb,%sb,%ps,%pc;\n .reg .f64 %x,%y,%prod,%z;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;rem.u32 %lc,%t,4;div.u32 %j,%t,4;\n mad.lo.u32 %col,%b,4,%lc;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n ld.param.u64 %k64,[p4];ld.param.u64 %n64,[p5];cvt.u32.u64 %k,%k64;cvt.u32.u64 %n,%n64;mov.u64 %sb,products;\n setp.ge.u32 %p,%col,%n;@%p bra MV_SYNC;\n MV_PRODUCTS:\n setp.ge.u32 %p,%j,%k;@%p bra MV_SYNC;\n mul.wide.u32 %oa,%j,8;mad.lo.u32 %ib,%j,%n,%col;mul.wide.u32 %ob,%ib,8;\n add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;\n mad.lo.u32 %idx,%j,4,%lc;mul.wide.u32 %os,%idx,8;add.u64 %ps,%sb,%os;st.shared.f64 [%ps],%prod;\n add.u32 %j,%j,32;bra MV_PRODUCTS;\n MV_SYNC:bar.sync 0;\n setp.ge.u32 %p,%t,4;@%p bra MV_END;setp.ge.u32 %p,%col,%n;@%p bra MV_END;\n mov.u32 %j,0;mov.f64 %z,0d0000000000000000;\n MV_SUM:mad.lo.u32 %idx,%j,4,%lc;mul.wide.u32 %os,%idx,8;add.u64 %ps,%sb,%os;\n ld.shared.f64 %prod,[%ps];add.rn.f64 %z,%z,%prod;add.u32 %j,%j,1;setp.lt.u32 %q,%j,%k;@%q bra MV_SUM;\n mul.wide.u32 %oa,%col,8;add.u64 %pc,%c,%oa;st.global.f64 [%pc],%z;\n MV_END:ret;\n}\n.visible .entry mm_vec8(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .shared .align 8 .b8 products[40960];\n .reg .pred %p,%q;\n .reg .b32 %t,%b,%col,%lc,%j,%k,%n,%idx,%ib;\n .reg .b64 %a,%bb,%c,%k64,%n64,%oa,%ob,%os,%pa,%pb,%sb,%ps,%pc;\n .reg .f64 %x,%y,%prod,%z;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;rem.u32 %lc,%t,8;div.u32 %j,%t,8;\n mad.lo.u32 %col,%b,8,%lc;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n ld.param.u64 %k64,[p4];ld.param.u64 %n64,[p5];cvt.u32.u64 %k,%k64;cvt.u32.u64 %n,%n64;mov.u64 %sb,products;\n setp.ge.u32 %p,%col,%n;@%p bra MV_SYNC;\n MV_PRODUCTS:\n setp.ge.u32 %p,%j,%k;@%p bra MV_SYNC;\n mul.wide.u32 %oa,%j,8;mad.lo.u32 %ib,%j,%n,%col;mul.wide.u32 %ob,%ib,8;\n add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;\n mad.lo.u32 %idx,%j,8,%lc;mul.wide.u32 %os,%idx,8;add.u64 %ps,%sb,%os;st.shared.f64 [%ps],%prod;\n add.u32 %j,%j,16;bra MV_PRODUCTS;\n MV_SYNC:bar.sync 0;\n setp.ge.u32 %p,%t,8;@%p bra MV_END;setp.ge.u32 %p,%col,%n;@%p bra MV_END;\n mov.u32 %j,0;mov.f64 %z,0d0000000000000000;\n MV_SUM:mad.lo.u32 %idx,%j,8,%lc;mul.wide.u32 %os,%idx,8;add.u64 %ps,%sb,%os;\n ld.shared.f64 %prod,[%ps];add.rn.f64 %z,%z,%prod;add.u32 %j,%j,1;setp.lt.u32 %q,%j,%k;@%q bra MV_SUM;\n mul.wide.u32 %oa,%col,8;add.u64 %pc,%c,%oa;st.global.f64 [%pc],%z;\n MV_END:ret;\n}\n.visible .entry score_last_ring(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p,%q;\n .reg .b32 %start,%phys,%i,%t,%b,%m,%w,%hcount,%dim,%rsq,%total,%head,%rest,%row,%col,%j,%base,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f64 %x,%y,%z,%prod,%df,%factor;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %m64,[p3];ld.param.u64 %w64,[p4];ld.param.u64 %h64,[p5];\n cvt.u32.u64 %m,%m64;shr.u32 %start,%m,7;and.b32 %m,%m,127;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;\n mul.lo.u32 %total,%m,%hcount;setp.ge.u32 %p,%i,%total;@%p bra END;\n div.u32 %head,%i,%m;rem.u32 %col,%i,%m;mov.u32 %row,0;\n div.u32 %dim,%w,%hcount;mul.lo.u32 %base,%head,%dim;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n mov.f64 %z,0d0000000000000000;mov.u32 %j,0;\n LOOP: mul.lo.u32 %ia,%row,%w;add.u32 %ia,%ia,%base;add.u32 %ia,%ia,%j; add.u32 %phys,%col,%start;and.b32 %phys,%phys,63;mul.lo.u32 %ib,%phys,%w;add.u32 %ib,%ib,%base;add.u32 %ib,%ib,%j;\n mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%dim;@%q bra LOOP;\n cvt.rn.f64.u32 %df,%dim;sqrt.rn.f64 %df,%df;div.rn.f64 %factor,0d3FF0000000000000,%df;mul.rn.f64 %z,%z,%factor;\n mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;st.global.f64 [%pc],%z;\n END:ret;\n}.visible .entry context_last_ring(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p,%q;\n .reg .b32 %start,%phys,%i,%t,%b,%m,%w,%hcount,%dim,%rsq,%total,%head,%rest,%row,%col,%j,%base,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%w64,%h64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f64 %x,%y,%z,%prod,%df,%factor;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %m64,[p3];ld.param.u64 %w64,[p4];ld.param.u64 %h64,[p5];\n cvt.u32.u64 %m,%m64;shr.u32 %start,%m,7;and.b32 %m,%m,127;cvt.u32.u64 %w,%w64;cvt.u32.u64 %hcount,%h64;\n mov.u32 %total,%w;setp.ge.u32 %p,%i,%total;@%p bra END;\n mov.u32 %row,0;mov.u32 %col,%i;div.u32 %dim,%w,%hcount;div.u32 %head,%col,%dim;mul.lo.u32 %base,%head,%m;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n mov.f64 %z,0d0000000000000000;mov.u32 %j,0;\n LOOP: add.u32 %ia,%base,%j; add.u32 %phys,%j,%start;and.b32 %phys,%phys,63;mul.lo.u32 %ib,%phys,%w;add.u32 %ib,%ib,%col;\n mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;add.rn.f64 %z,%z,%prod;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%m;@%q bra LOOP;\n \n mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc;st.global.f64 [%pc],%z;\n END:ret;\n}\n.visible .entry qkv_vec8(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .shared .align 8 .b8 products[40960];\n .reg .pred %p,%q,%kplane,%vplane;\n .reg .b32 %plane,%t,%b,%col,%lc,%j,%k,%n,%idx,%ib;\n .reg .b64 %kout,%vout,%wo,%a,%bb,%c,%k64,%n64,%oa,%ob,%os,%pa,%pb,%sb,%ps,%pc;\n .reg .f64 %x,%y,%prod,%z;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;div.u32 %plane,%b,80;rem.u32 %b,%b,80;rem.u32 %lc,%t,8;div.u32 %j,%t,8;\n mad.lo.u32 %col,%b,8,%lc;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n ld.param.u64 %kout,[p3];ld.param.u64 %vout,[p4];setp.eq.u32 %kplane,%plane,1;setp.eq.u32 %vplane,%plane,2;selp.u64 %c,%kout,%c,%kplane;selp.u64 %c,%vout,%c,%vplane;mul.wide.u32 %wo,%plane,3276800;add.u64 %bb,%bb,%wo;mov.u32 %k,640;mov.u32 %n,640;mov.u64 %sb,products;\n setp.ge.u32 %p,%col,%n;@%p bra MV_SYNC;\n MV_PRODUCTS:\n setp.ge.u32 %p,%j,%k;@%p bra MV_SYNC;\n mul.wide.u32 %oa,%j,8;mad.lo.u32 %ib,%j,%n,%col;mul.wide.u32 %ob,%ib,8;\n add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];mul.rn.f64 %prod,%x,%y;\n mad.lo.u32 %idx,%j,8,%lc;mul.wide.u32 %os,%idx,8;add.u64 %ps,%sb,%os;st.shared.f64 [%ps],%prod;\n add.u32 %j,%j,16;bra MV_PRODUCTS;\n MV_SYNC:bar.sync 0;\n setp.ge.u32 %p,%t,8;@%p bra MV_END;setp.ge.u32 %p,%col,%n;@%p bra MV_END;\n mov.u32 %j,0;mov.f64 %z,0d0000000000000000;\n MV_SUM:mad.lo.u32 %idx,%j,8,%lc;mul.wide.u32 %os,%idx,8;add.u64 %ps,%sb,%os;\n ld.shared.f64 %prod,[%ps];add.rn.f64 %z,%z,%prod;add.u32 %j,%j,1;setp.lt.u32 %q,%j,%k;@%q bra MV_SUM;\n mul.wide.u32 %oa,%col,8;add.u64 %pc,%c,%oa;st.global.f64 [%pc],%z;\n MV_END:ret;\n}\n.visible .entry mm_fma(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n .reg .pred %p,%q;\n .reg .b32 %i,%t,%b,%m,%k,%n,%total,%row,%col,%j,%ia,%ib;\n .reg .b64 %a,%bb,%c,%m64,%k64,%n64,%oa,%ob,%oc,%pa,%pb,%pc;\n .reg .f64 %x,%y,%z,%prod,%old;\n mov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;mad.lo.u32 %i,%b,64,%t;\n ld.param.u64 %m64,[p3];ld.param.u64 %k64,[p4];ld.param.u64 %n64,[p5];\n cvt.u32.u64 %m,%m64;cvt.u32.u64 %k,%k64;cvt.u32.u64 %n,%n64;\n mul.lo.u32 %total,%m,%n;setp.ge.u32 %p,%i,%total;@%p bra KD;\n div.u32 %row,%i,%n;rem.u32 %col,%i,%n;\n ld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];\n mov.f64 %z,0d0000000000000000;mov.u32 %j,0;\n KL:\n mul.lo.u32 %ia,%row,%k;add.u32 %ia,%ia,%j;mul.lo.u32 %ib,%j,%n;add.u32 %ib,%ib,%col;\n mul.wide.u32 %oa,%ia,8;mul.wide.u32 %ob,%ib,8;add.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;\n ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];fma.rn.f64 %z,%x,%y,%z;\n add.u32 %j,%j,1;setp.lt.u32 %q,%j,%k;@%q bra KL;\n mul.wide.u32 %oc,%i,8;add.u64 %pc,%c,%oc; st.global.f64 [%pc],%z;\n KD:ret;\n}\n\n.visible .entry qkv_fma_direct(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n.reg .pred %q,%kplane,%vplane;\n.reg .b32 %t,%b,%plane,%col,%j;\n.reg .b64 %a,%bb,%c,%kout,%vout,%off,%pa,%pb,%pc,%wo;\n.reg .f64 %x,%y,%z;\nmov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;div.u32 %plane,%b,10;rem.u32 %b,%b,10;mad.lo.u32 %col,%b,64,%t;\nld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];ld.param.u64 %kout,[p3];ld.param.u64 %vout,[p4];\nsetp.eq.u32 %kplane,%plane,1;setp.eq.u32 %vplane,%plane,2;\nselp.u64 %c,%kout,%c,%kplane;selp.u64 %c,%vout,%c,%vplane;\nmul.wide.u32 %wo,%plane,3276800;add.u64 %bb,%bb,%wo;\nmul.wide.u32 %off,%col,8;add.u64 %pb,%bb,%off;add.u64 %pc,%c,%off;mov.u64 %pa,%a;\nmov.f64 %z,0d0000000000000000;mov.u32 %j,0;\nQKV_LOOP: ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];\nfma.rn.f64 %z,%x,%y,%z;\nadd.u64 %pa,%pa,8;add.u64 %pb,%pb,5120;add.u32 %j,%j,1;setp.lt.u32 %q,%j,640;@%q bra QKV_LOOP;\nst.global.f64 [%pc],%z;ret;\n}\n\n" }
+@derive(Show)
+struct Bad { op:str, rc:i32 }
+fn ck(rc:i32,op:str) fails {Bad} { if rc!=0 { fail Bad {op:op.clone(),rc} } }
+fn fp(d:u64,name:std.ffi.CStr)->u64 needs {Win} fails {Bad} {
+  let f=Win.proc(d,name)
+  if f==0 { fail Bad {op:"missing CUDA symbol",rc:-1} }
+  f
+}
+fn ticks()->i64 needs {Win} fails {Bad} {
+  let v:i64=0
+  if Win.ticks(mut v)==0 {fail Bad {op:"QPC",rc:-1}}
+  v
+}
+struct GpuSession {
+  epilogue:bool
+  dll:u64
+  args:u64
+  fun:Vec<u64>
+  arena:u64
+  offsets:Vec<u64>
+  token_ptr:u64
+  resident:Vec<u64>
+  start:u64
+  end:u64
+  h2d:u64
+  d2h:u64
+  launch:u64
+  ev_record:u64
+  ev_sync:u64
+  ev_elapsed:u64
+  sync:u64
+}
+struct GpuStats {
+  h2d_ticks:i64
+  d2h_ticks:i64
+  event_ms:f64
+  calls:u64
+  uploaded:u64
+  downloaded:u64
+}
+fn empty_stats()->GpuStats { GpuStats{h2d_ticks:0,d2h_ticks:0,event_ms:0.0,calls:0,uploaded:0,downloaded:0} }
+fn valid_gpu_seq(tokens:[u64],v:u64)->bool {
+  if tokens.len()==0 || tokens.len()>64 || v!=259 {return false}
+  for id in tokens {if id>=v {return false}}
+  true
+}
+test "GPU resident shape guards before dispatch" {
+  assert valid_gpu_seq([0,258,1],259)
+  assert !valid_gpu_seq([],259)
+  assert !valid_gpu_seq([259],259)
+  assert !valid_gpu_seq([1],25)
+  assert !valid_gpu_seq(Vec.filled<u64>(65,1),259)
+}
+fn launch_op(s:GpuSession,mut st:GpuStats,f:u64,params:[u64],threads:u64) needs {Win,Cuda,std.Unsafe} fails {Bad} {
+  if params.len()!=6 || threads==0 || threads>1100000 {fail Bad{op:"dispatch shape bound",rc:-11}}
+  // Owned 96-byte host heap block: six 8-byte parameter values + six pointers.
+  // Driver copies values during cuLaunchKernel; GPU never reads this host block asynchronously.
+  for i in 0..6u64 {
+    let dst=std.ffi.MutPtr.from_raw<u64>(s.args+i*8)
+    std.ffi.MutPtr.write(dst,params[i])
+  }
+  if f==s.fun[2] && (params[3]==6 || params[3]==48 || params[3]==64) && (params[4]==640 || params[4]==1280) && (params[5]==640 || params[5]==1280 || params[5]==259) && threads==params[3]*params[5] {
+    ck(Cuda.launch(s.launch,s.fun[17],((threads+63)/64).to_u32(),1,1,64,1,1,0,0,s.args+48,0),"GPU experimental FMA prefill")?
+  } else if f==s.fun[16] {
+    if threads!=1920 {fail Bad{op:"QKV fixed shape",rc:-92}}
+    ck(Cuda.launch(s.launch,s.fun[18],30,1,1,64,1,1,0,0,s.args+48,0),"GPU experimental packed QKV FMA")?
+  } else if f==s.fun[12] {
+    if params[3]!=1 || params[4]==0 || params[4]>1280 || params[5]!=threads || threads>1280 {fail Bad{op:"GEMV shape",rc:-91}}
+    let group=if params[4]==640{8u64}else{4u64}
+    let kernel=if group==8{s.fun[13]}else{f}
+    ck(Cuda.launch(s.launch,kernel,((threads+group-1)/group).to_u32(),1,1,128,1,1,0,0,s.args+48,0),"GPU ordered GEMV")?
+  } else {
+    ck(Cuda.launch(s.launch,f,((threads+63)/64).to_u32(),1,1,64,1,1,0,0,s.args+48,0),"GPU direct kernelParams dispatch")?
+  }
+  st.calls+=1
+}
+// Liveness allocator: two hidden buffers, two sequentially reused 640-wide workspaces,
+// one in-place 1280-wide FFN and six persistent per-layer K/V buffers.
+fn physical_bytes(i:u64)->u64 {
+  if i==4 {return 655360}
+  327680
+}
+fn physical_offsets()->Vec<u64> {
+  let offsets:Vec<u64>=[];let end:u64=0
+  for i in 0..11u64 {offsets.push(end);end+=physical_bytes(i)}
+  offsets.push(end)
+  offsets
+}
+fn arena_offsets()->Vec<u64> {
+  let p=physical_offsets()
+  let o:Vec<u64>=[]
+  o.push(p[0])
+  for l in 0..3u64 {
+    for j in [2u64,3,5+2*l,6+2*l,2,2,3,2,3,2,4,4,2] {o.push(p[j])}
+    o.push(p[(l+1)%2])
+  }
+  o.push(p[2]);o.push(p[3]);o.push(p[11])
+  o
+}
+test "liveness physical boundaries, required aliases, persistent KV distinct, no overlap of live operands" {
+  let p=physical_offsets();let o=arena_offsets()
+  assert p.len()==12 && p[11]==3932160 && o.len()==46 && o[45]==p[11]
+  for i in 0..11u64 {assert p[i]%256==0 && p[i+1]-p[i]==physical_bytes(i)}
+  assert physical_bytes(2)>=8*64*64*8 && physical_bytes(3)>=64*259*8 && physical_bytes(4)>=64*1280*8
+  for l in 0..3u64 {
+    let b=1+14*l
+    assert o[b]==p[2] && o[b+1]==p[3] && o[b+2]==p[5+2*l] && o[b+3]==p[6+2*l]
+    assert o[b+4]==o[b+5] && o[b+10]==o[b+11]
+    // Every kernel is out-of-place for simultaneous operands except explicitly pointwise/barrier-safe aliases.
+    assert o[b-1]!=o[b] && o[b]!=o[b+1] && o[b]!=o[b+2] && o[b]!=o[b+3]
+    assert o[b+1]!=o[b+4] && o[b+2]!=o[b+4]
+    assert o[b+5]!=o[b+6] && o[b+3]!=o[b+6]
+    assert o[b+6]!=o[b+7] && o[b+7]!=o[b+8] && o[b-1]!=o[b+8]
+    assert o[b+8]!=o[b+9] && o[b+9]!=o[b+10] && o[b+11]!=o[b+12]
+    assert o[b+8]!=o[b+13] && o[b+12]!=o[b+13]
+    for other in 0..3u64 {
+      let q=1+14*other
+      if l!=other {assert o[b+2]!=o[q+2] && o[b+2]!=o[q+3] && o[b+3]!=o[q+2] && o[b+3]!=o[q+3]}
+    }
+  }
+  assert o[42]!=o[43] && o[43]!=o[44]
+}
+fn ptr(s:GpuSession,index:u64)->u64 { s.arena+s.offsets[index] }
+fn gpu_forward_device(s:GpuSession,mut st:GpuStats,tokens:[u64],c:StableConfig,last_only:bool)->u64 needs {Win,Cuda,std.Unsafe} fails {Bad} {
+  if !valid_gpu_seq(tokens,c.vocab) || c.width!=640 || c.hidden!=1280 || c.heads!=8 || c.layers!=3 {fail Bad{op:"scale model shape",rc:-10}}
+  let m=tokens.len()
+  let d=c.width
+  let h=c.hidden
+  let v=c.vocab
+  let heads=c.heads
+  let start=ticks()?
+  ck(Cuda.h2d_args(s.h2d,s.token_ptr,tokens,m*8),"H2D token ids")?
+  ck(Cuda.sync(s.sync),"token sync")?
+  let token_end=ticks()?
+  st.h2d_ticks+=token_end-start
+  st.uploaded+=m*8
+  launch_op(s,mut st,s.fun[0],[s.token_ptr,s.resident[0],ptr(s,0),m,d,v],m*d)?
+  for l in 0..3u64 {
+    let b=1+14*l
+    let w=1+6*l
+    launch_op(s,mut st,s.fun[1],[ptr(s,b-1),0,ptr(s,b),m,d,0],m*64)?
+    launch_op(s,mut st,s.fun[2],[ptr(s,b),s.resident[w],ptr(s,b+1),m,d,d],m*d)?
+    launch_op(s,mut st,s.fun[2],[ptr(s,b),s.resident[w+1],ptr(s,b+2),m,d,d],m*d)?
+    launch_op(s,mut st,s.fun[2],[ptr(s,b),s.resident[w+2],ptr(s,b+3),m,d,d],m*d)?
+    launch_op(s,mut st,s.fun[3],[ptr(s,b+1),ptr(s,b+2),ptr(s,b+4),m,d,heads],heads*m*m)?
+    launch_op(s,mut st,s.fun[4],[ptr(s,b+4),0,ptr(s,b+5),m,heads,0],heads*m*64)?
+    launch_op(s,mut st,s.fun[5],[ptr(s,b+5),ptr(s,b+3),ptr(s,b+6),m,d,heads],m*d)?
+    // Last layer's post-attention path is row independent. Earlier layers and all attention still use full context.
+    let rows=if l==2 && last_only {1u64}else{m}
+    let off=(m-rows)*d*8
+    if off+rows*d*8>327680 {fail Bad{op:"final row slice bound",rc:-84}}
+    launch_op(s,mut st,s.fun[2],[ptr(s,b+6)+off,s.resident[w+3],ptr(s,b+7),rows,d,d],rows*d)?
+    launch_op(s,mut st,s.fun[6],[ptr(s,b-1)+off,ptr(s,b+7),ptr(s,b+8),rows*d,0,0],rows*d)?
+    launch_op(s,mut st,s.fun[1],[ptr(s,b+8),0,ptr(s,b+9),rows,d,0],rows*64)?
+    launch_op(s,mut st,s.fun[2],[ptr(s,b+9),s.resident[w+4],ptr(s,b+10),rows,d,h],rows*h)?
+    launch_op(s,mut st,s.fun[7],[ptr(s,b+10),0,ptr(s,b+11),rows*h,0,0],rows*h)?
+    launch_op(s,mut st,s.fun[2],[ptr(s,b+11),s.resident[w+5],ptr(s,b+12),rows,h,d],rows*d)?
+    launch_op(s,mut st,s.fun[6],[ptr(s,b+8),ptr(s,b+12),ptr(s,b+13),rows*d,0,0],rows*d)?
+  }
+  let rows=if last_only{1u64}else{m}
+  launch_op(s,mut st,s.fun[1],[ptr(s,42),0,ptr(s,43),rows,d,0],rows*64)?
+  launch_op(s,mut st,s.fun[2],[ptr(s,43),s.resident[19],ptr(s,44),rows,d,v],rows*v)?
+  ptr(s,44)
+}
+fn gpu_forward_mode(s:GpuSession,mut st:GpuStats,tokens:[u64],c:StableConfig,last_only:bool)->Tensor needs {Win,Cuda,std.Unsafe} fails {Bad} {
+  ck(Cuda.ev_record(s.ev_record,s.start,0),"forward event start")?
+  let output_ptr=gpu_forward_device(s,mut st,tokens,c,last_only)?
+  ck(Cuda.ev_record(s.ev_record,s.end,0),"forward event end")?
+  ck(Cuda.ev_sync(s.ev_sync,s.end),"forward terminal sync")?
+  let ms:f32=0.0
+  ck(Cuda.ev_elapsed(s.ev_elapsed,mut ms,s.start,s.end),"forward elapsed")?
+  st.event_ms+=ms.to_f64()
+  let m=if last_only{1u64}else{tokens.len()}
+  let v=c.vocab
+  let output=zeros(m,v)
+  let t0=ticks()?
+  ck(Cuda.d2h_float(s.d2h,mut output.data,output_ptr,m*v*8),"D2H final logits")?
+  let t1=ticks()?
+  st.d2h_ticks+=t1-t0
+  st.downloaded+=m*v*8
+  output
+}
+// Prefix-only append: caller owns a full prefill and invalidates on any reindex/window shift.
+fn gpu_append(s:GpuSession,mut st:GpuStats,token:u64,n:u64,c:StableConfig)->Tensor needs {Win,Cuda,std.Unsafe} fails {Bad} {
+  if n<2 || n>1024 || token>=259 || c.vocab!=259 || c.width!=640 || c.hidden!=1280 || c.heads!=8 || c.layers!=3 {fail Bad{op:"KV append bounds",rc:-90}}
+  let d=c.width;let h=c.hidden;let v=c.vocab;let heads=c.heads;let pos=n-1;let m=if n>64 {64u64}else{n};let off=(pos%64)*d*8;let ring_start=(n-m)%64;let packed=m+128*ring_start
+  ck(Cuda.ev_record(s.ev_record,s.start,0),"append event start")?
+  let start=ticks()?
+  ck(Cuda.h2d_args(s.h2d,s.token_ptr,[token],8),"append one token")?
+  ck(Cuda.sync(s.sync),"append token sync")?
+  st.h2d_ticks+=ticks()?-start;st.uploaded+=8
+  let embedpos=if pos>63 {63u64}else{pos}
+  launch_op(s,mut st,s.fun[8],[s.token_ptr,s.resident[0],ptr(s,0),1,d,embedpos],d)?
+  for l in 0..3u64 {
+    let b=1+14*l;let w=1+6*l
+    launch_op(s,mut st,s.fun[1],[ptr(s,b-1),0,ptr(s,b),1,d,0],64)?
+    if d!=640 || s.resident[w+1]!=s.resident[w]+d*d*8 || s.resident[w+2]!=s.resident[w]+2*d*d*8 || off+d*8>327680 {fail Bad{op:"QKV fixed contiguous weight/offset guard",rc:-93}}
+    let qout=ptr(s,b+1);let kout=ptr(s,b+2)+off;let vout=ptr(s,b+3)+off
+    if qout==kout || qout==vout || kout==vout {fail Bad{op:"QKV output alias",rc:-94}}
+    launch_op(s,mut st,s.fun[16],[ptr(s,b),s.resident[w],qout,kout,vout,0],3*d)?
+    launch_op(s,mut st,s.fun[14],[ptr(s,b+1),ptr(s,b+2),ptr(s,b+4),packed,d,heads],heads*m)?
+    launch_op(s,mut st,s.fun[10],[ptr(s,b+4),0,ptr(s,b+5),m,heads,0],heads*64)?
+    launch_op(s,mut st,s.fun[15],[ptr(s,b+5),ptr(s,b+3),ptr(s,b+6),packed,d,heads],d)?
+    launch_op(s,mut st,s.fun[12],[ptr(s,b+6),s.resident[w+3],ptr(s,b+7),1,d,d],d)?
+    launch_op(s,mut st,s.fun[6],[ptr(s,b-1),ptr(s,b+7),ptr(s,b+8),d,0,0],d)?
+    launch_op(s,mut st,s.fun[1],[ptr(s,b+8),0,ptr(s,b+9),1,d,0],64)?
+    launch_op(s,mut st,s.fun[12],[ptr(s,b+9),s.resident[w+4],ptr(s,b+10),1,d,h],h)?
+    launch_op(s,mut st,s.fun[7],[ptr(s,b+10),0,ptr(s,b+11),h,0,0],h)?
+    launch_op(s,mut st,s.fun[12],[ptr(s,b+11),s.resident[w+5],ptr(s,b+12),1,h,d],d)?
+    launch_op(s,mut st,s.fun[6],[ptr(s,b+8),ptr(s,b+12),ptr(s,b+13),d,0,0],d)?
+  }
+  launch_op(s,mut st,s.fun[1],[ptr(s,42),0,ptr(s,43),1,d,0],64)?
+  launch_op(s,mut st,s.fun[12],[ptr(s,43),s.resident[19],ptr(s,44),1,d,v],v)?
+  ck(Cuda.ev_record(s.ev_record,s.end,0),"append event end")?
+  ck(Cuda.ev_sync(s.ev_sync,s.end),"append terminal sync")?
+  let ms:f32=0.0;ck(Cuda.ev_elapsed(s.ev_elapsed,mut ms,s.start,s.end),"append elapsed")?;st.event_ms+=ms.to_f64()
+  let output=zeros(1,v);let t0=ticks()?
+  ck(Cuda.d2h_float(s.d2h,mut output.data,ptr(s,44),v*8),"append logits")?
+  st.d2h_ticks+=ticks()?-t0;st.downloaded+=v*8
+  output
+}
+fn gpu_forward(s:GpuSession,mut st:GpuStats,tokens:[u64],c:StableConfig)->Tensor needs {Win,Cuda,std.Unsafe} fails {Bad} {
+  gpu_forward_mode(s,mut st,tokens,c,false)?
+}
+fn save_f64(name:str,x:[f64]) needs {std.sys.Fs} fails {std.sys.IoError} {
+  let bytes:Vec<u8>=[]
+  for val in x {bytes.push_u64_le(val.to_bits())}
+  std.sys.Fs.write_atomic(name,bytes.view_of())?
+}
+fn read_device(s:GpuSession,addr:u64,n:u64)->Vec<f64> needs {Cuda} fails {Bad} {
+  if n==0 || n>10161920 {fail Bad{op:"device read bound",rc:-20}}
+  let x=Vec.filled<f64>(n,0.0)
+  ck(Cuda.d2h_float(s.d2h,mut x,addr,n*8),"result D2H")?
+  for val in x {if !val.is_finite(){fail Bad{op:"nonfinite result",rc:-21}}}
+  x
+}
+fn gpu_greedy(s:GpuSession,mut st:GpuStats,c:StableConfig,prompt:[u64])->Vec<u64> needs {Win,Cuda,std.Unsafe} fails {Bad} {
+  let ids:Vec<u64>=[]
+  for id in prompt {ids.push(id)}
+  for _ in 0..8u64 {
+    let z=gpu_forward(s,mut st,ids.view_of(),c)?
+    let row=z.rows-1
+    let best:u64=0
+    for j in 1..z.cols {if z.data[row*z.cols+j]>z.data[row*z.cols+best]{best=j}}
+    ids.push(best)
+    if best==1 {break}
+  }
+  ids
+}
+fn write_stats(label:str,st:GpuStats,wall:i64) needs {std.sys.Stdio} fails {std.sys.IoError} {
+  std.sys.Stdio.write_out("TIMING,$label,calls=${st.calls},host_wall_ticks=$wall,h2d_ticks=${st.h2d_ticks},kernel_event_ms=${st.event_ms},d2h_ticks=${st.d2h_ticks},uploaded_bytes=${st.uploaded},downloaded_bytes=${st.downloaded}\n")?
+}
+fn memory_report(label:str) needs {Win,std.sys.Stdio} fails {Bad,std.sys.IoError} {
+  let mem=ProcessMemory{cb:80,faults:0,peak_ws:0,ws:0,peak_pp:0,pp:0,peak_np:0,np:0,page:0,peak_page:0,private_usage:0}
+  if Win.peak_memory(Win.current_process(),mut mem,80)==0 {fail Bad{op:"extended memory counters",rc:-30}}
+  let io=ProcessIo{reads:0,writes:0,others:0,read_bytes:0,write_bytes:0,other_bytes:0}
+  if Win.io(Win.current_process(),mut io)==0 {fail Bad{op:"process IO counters",rc:-31}}
+  std.sys.Stdio.write_out("MEMORY,$label,ws=${mem.ws},peak_ws=${mem.peak_ws},private_commit=${mem.private_usage},peak_commit=${mem.peak_page},read_bytes=${io.read_bytes},read_ops=${io.reads},write_bytes=${io.write_bytes}\n")?
+}
+fn vram_report(d:u64,label:str) needs {Win,Cuda,std.Unsafe,std.sys.Stdio} fails {Bad,std.sys.IoError} {
+  let free:u64=0
+  let total:u64=0
+  ck(Cuda.mem_info(fp(d,c"cuMemGetInfo_v2")?,mut free,mut total),"device-wide free memory snapshot")?
+  std.sys.Stdio.write_out("VRAM,$label,device_free_bytes=$free,device_total_bytes=$total\n")?
+}
+
+test "official incremental CRC32C matches known vector and all split boundaries" {
+  let data:Vec<u8>=[49,50,51,52,53,54,55,56,57]
+  assert std.hash.crc32c([])==0u32
+  assert std.hash.crc32c(data.view_of())==0xe3069283u32
+  for i in 0..10u64 { let left=std.hash.crc32c(data[0..i]);assert std.hash.crc32c_from(left,data[i..9])==0xe3069283u32 }
+  let longer:Vec<u8>=[]
+  for i in 0..256u64 {longer.push(((i*37+11)%256).to_u8())}
+  let expected=std.hash.crc32c(longer.view_of())
+  for i in 0..257u64 {assert std.hash.crc32c_from(std.hash.crc32c(longer[0..i]),longer[i..256])==expected}
+}
+fn read_exact(handle:u64,n:u64)->Vec<u8> needs {Win} fails {Bad} {
+  if n==0 || n>1500000 {fail Bad{op:"read size bound",rc:-40}}
+  let bytes=Vec.filled<u8>(n,0)
+  let got:u32=0
+  if Win.read(handle,mut bytes,n.to_u32(),mut got,0)==0 || got.to_u64()!=n {fail Bad{op:"short checkpoint read",rc:-41}}
+  bytes
+}
+fn load_staged(c:StableConfig,corpus:u32,dw:u64,d:u64,h2d:u64,sync:u64)->Vec<u64> needs {Win,Cuda,std.Unsafe} fails {Bad} {
+  let handle=Win.open_read(c"model.blmd",0x80000000u32,1,0,3,0x08000000u32,0)
+  if handle==0 || handle==0xffffffffffffffffu64 {fail Bad{op:"readonly open",rc:-42}}
+  defer {if Win.close(handle)==0 {fail Bad{op:"readonly close",rc:-43}}}
+  let size:i64=0
+  if Win.size(handle,mut size)==0 || size!=243886792 {fail Bad{op:"checkpoint length",rc:-44}}
+  let header=read_exact(handle,384)?
+  let magic:Vec<u8>=[66,76,68,86,49,50,68,0]
+  for i in 0..8u64 {if header[i]!=magic[i] {fail Bad{op:"checkpoint magic",rc:-45}}}
+  let expected:Vec<u64>=[12,64,c.vocab,c.width,c.hidden,c.layers,c.heads,c.batch,c.lr.to_bits(),32,64,corpus.to_u64(),256,10161920,64]
+  for i in 0..expected.len() {if std.bytes.load_u64_le(header.view_of(),8+8*i)!=expected[i] {fail Bad{op:"checkpoint metadata",rc:-46}}}
+  for i in 0..256u64 {if header[128+i]!=i.to_u8() {fail Bad{op:"tokenizer metadata",rc:-47}}}
+  let crc=std.hash.crc32c(header.view_of())
+  let resident:Vec<u64>=[]
+  let offset=0u64
+  for layer in 0..6*c.layers+2 {
+    let (rows,cols)=stable_shape(c,layer)
+    let count=rows*cols
+    if count==0 || count>819200 {fail Bad{op:"layer shape bound",rc:-54}}
+    resident.push(dw+offset*8)
+    let off:u64=0
+    while off<count {
+      let chunk=if count-off>50000 {50000u64}else{count-off}
+      let bytes=read_exact(handle,24*chunk)?
+      crc=std.hash.crc32c_from(crc,bytes.view_of())
+      let weights:Vec<f64>=[]
+      for j in 0..chunk {
+        let a=std.f64.from_bits(std.bytes.load_u64_le(bytes.view_of(),24*j))
+        let m=std.f64.from_bits(std.bytes.load_u64_le(bytes.view_of(),24*j+8))
+        let v=std.f64.from_bits(std.bytes.load_u64_le(bytes.view_of(),24*j+16))
+        if !a.is_finite() || !m.is_finite() || !v.is_finite() || v<0.0 {fail Bad{op:"invalid tensor value",rc:-48}}
+        weights.push(a)
+      }
+      ck(Cuda.h2d_float(h2d,dw+(offset+off)*8,weights.view_of(),chunk*8),"chunked tensor upload")?
+      ck(Cuda.sync(sync),"chunked tensor sync")?
+      off+=chunk
+    }
+    let powers=read_exact(handle,16)?
+    crc=std.hash.crc32c_from(crc,powers.view_of())
+    let b1=std.f64.from_bits(std.bytes.load_u64_le(powers.view_of(),0));let b2=std.f64.from_bits(std.bytes.load_u64_le(powers.view_of(),8))
+    if !b1.is_finite() || !b2.is_finite() || b1<0.0 || b1>1.0 || b2<0.0 || b2>1.0 {fail Bad{op:"invalid optimizer power",rc:-49}}
+    offset+=count
+  }
+  let tail=read_exact(handle,8)?
+  if offset!=10161920 || crc.to_u64()!=std.bytes.load_u64_le(tail.view_of(),0) {fail Bad{op:"checkpoint checksum",rc:-50}}
+  resident
+}
+fn load_eager(c:StableConfig,corpus:u32,dw:u64,h2d:u64,sync:u64)->Vec<u64> needs {Cuda,std.sys.Fs} fails {Bad,std.sys.IoError} {
+  let .Some(r)=stable_load("model.blmd",c,corpus)? else {fail Bad{op:"eager checkpoint invalid",rc:-51}}
+  if r.state.step!=32 || r.state.cursor!=64 {fail Bad{op:"eager cursor",rc:-52}}
+  let resident:Vec<u64>=[];let weights:Vec<f64>=[]
+  for mat in r.state.weights {resident.push(dw+weights.len()*8);for val in mat.data {weights.push(val)}}
+  if weights.len()!=10161920 {fail Bad{op:"eager weight count",rc:-53}}
+  ck(Cuda.h2d_float(h2d,dw,weights.view_of(),81295360),"eager resident upload")?
+  ck(Cuda.sync(sync),"eager sync")?
+  resident
+}
+fn online(s:GpuSession,c:StableConfig,prompt:[u64],tag:str,limit:u64,forced:bool)->Vec<u8> needs {Win,Cuda,std.Unsafe,std.sys.Stdio,std.sys.Fs} fails {Bad,std.sys.IoError} {
+  let st=empty_stats();let ids:Vec<u64>=[];for id in prompt {ids.push(id)}
+  let step_ticks:Vec<i64>=[];let step_events:Vec<f64>=[];let step_calls:Vec<u64>=[]
+  let traces:Vec<u8>=[];let first:i64=0;let later:i64=0;let generated:u64=0;let hits:u64=0;let resets:u64=0
+  for i in 0..limit {
+    let before_event=st.event_ms;let before_calls=st.calls;let t0=ticks()?;let z=if i!=0 {
+      hits+=1;gpu_append(s,mut st,ids[ids.len()-1],ids.len(),c)?
+    } else {
+      gpu_forward_mode(s,mut st,ids.view_of(),c,false)?
+    };let row=z.rows-1;let best:u64=0
+    for j in 1..z.cols {if z.data[row*z.cols+j]>z.data[row*z.cols+best] {best=j}}
+    ids.push(if forced {3+(i*37+i/7)%256}else{best});let t1=ticks()?;generated+=1
+    step_ticks.push(t1-t0);step_events.push(st.event_ms-before_event);step_calls.push(st.calls-before_calls)
+    if i==0 {first=t1-t0;memory_report("$tag-first")?} else {later+=t1-t0}
+    if i==0 {for val in z.data {traces.push_u64_le(val.to_bits())}} else {for j in 0..z.cols {traces.push_u64_le(z.data[row*z.cols+j].to_bits())}}
+  }
+  let idbytes:Vec<u8>=[];for id in ids {idbytes.push_u64_le(id)}
+  std.sys.Fs.write_atomic("$tag-ids.bin",idbytes.view_of())?;std.sys.Fs.write_atomic("$tag-logits.bin",traces.view_of())?
+  std.sys.Stdio.write_out("ONLINE,$tag,generated=$generated,ttft_ticks=$first,decode_ticks=$later,decode_tokens=${generated-1},uploaded_bytes=${st.uploaded},downloaded_bytes=${st.downloaded}\n")?
+  std.sys.Stdio.write_out("KV_CACHE,$tag,hits=$hits,window_resets=$resets\n")?
+  memory_report("$tag-done")?
+  for i in 0..limit {std.sys.Stdio.write_out("STEP,$tag,$i,${step_ticks[i]},${step_events[i]},${step_calls[i]}\n")?}
+  traces
+}
+
+fn online_timeline(s:GpuSession,c:StableConfig,prompt:[u64],expected:std.bytes.Bytes,trial:u64) needs {Win,Cuda,std.Unsafe,std.sys.Stdio} fails {Bad,std.sys.IoError} {
+  let st=empty_stats();let ids:Vec<u64>=[];for id in prompt{ids.push(id)}
+  let marks:Vec<i64>=[];let begin=ticks()?
+  for i in 0..8u64{
+    let z=gpu_forward(s,mut st,ids.view_of(),c)?;let row=z.rows-1;let best:u64=0
+    for j in 1..z.cols{if z.data[row*z.cols+j]>z.data[row*z.cols+best]{best=j}}
+    ids.push(best);let now=ticks()?;marks.push(now-begin)
+    if best==1{break}
+  }
+  let data:Vec<u8>=[];for id in ids{data.push_u64_le(id)}
+  if data!=expected || marks.len()!=8{fail Bad{op:"timeline IDs",rc:-57}}
+  std.sys.Stdio.write_out("TIMELINE,warm,$trial,${marks[0]},${marks[1]},${marks[3]},${marks[7]}\n")?
+  std.sys.Stdio.write_out("TIMESTATS,warm,$trial,${st.calls},${st.h2d_ticks},${st.d2h_ticks},${st.event_ms},${st.uploaded},${st.downloaded}\n")?
+}
+fn inference(d:u64,mode:str) needs {Win,Cuda,std.Unsafe,std.sys.Stdio,std.sys.Fs,std.sys.Env} fails {Bad,std.sys.IoError} {
+  let start0=ticks()?;memory_report("baseline")?
+  let tok=full_byte_tokenizer();let c=StableConfig{vocab:259,width:640,hidden:1280,layers:3,heads:8,batch:2,lr:0.005};let train=text_examples(tok,prose_train_docs());let corpus=v3_corpus_id(train)
+  ck(Cuda.init(fp(d,c"cuInit")?,0),"init")?
+  let dev:i32=0;ck(Cuda.device_get(fp(d,c"cuDeviceGet")?,mut dev,0),"device")?
+  let ctx:u64=0;let dc_fn=fp(d,c"cuCtxDestroy_v2")?;ck(Cuda.context_create(fp(d,c"cuCtxCreate_v2")?,mut ctx,4,dev),"context")?
+  defer {let rc=Cuda.context_destroy(dc_fn,ctx);ck(rc,"context destroy")?}
+  vram_report(d,"context")?
+  let module:u64=0;let unload=fp(d,c"cuModuleUnload")?;ck(Cuda.module_load(fp(d,c"cuModuleLoadData")?,mut module,gpu_ptx()),"PTX JIT")?
+  defer {ck(Cuda.module_unload(unload,module),"module unload")?}
+  let alloc=fp(d,c"cuMemAlloc_v2")?;let free=fp(d,c"cuMemFree_v2")?;let arena:u64=0;let token_ptr:u64=0;let dw:u64=0
+  let offsets=arena_offsets()
+  ck(Cuda.alloc(alloc,mut arena,offsets[45]),"inference activation arena")?;defer{ck(Cuda.free(free,arena),"free arena")?}
+  ck(Cuda.alloc(alloc,mut token_ptr,512),"alloc tokens")?;defer{ck(Cuda.free(free,token_ptr),"free tokens")?}
+  ck(Cuda.alloc(alloc,mut dw,81295360),"alloc resident weights")?;defer{ck(Cuda.free(free,dw),"free weights")?}
+  let heap=Win.heap()
+  if heap==0 {fail Bad{op:"process heap",rc:-51}}
+  let args=Win.heap_alloc(heap,8,96)
+  if args==0 || args%8!=0 {fail Bad{op:"launch args allocation",rc:-52}}
+  defer {let rc=Win.heap_free(heap,0,args);std.sys.Stdio.write_out("free launch packet rc=$rc\n")?;if rc==0 {fail Bad{op:"free launch packet",rc:-53}}}
+  for i in 0..6u64 {
+    let ptr=std.ffi.MutPtr.from_raw<u64>(args+48+i*8)
+    std.ffi.MutPtr.write(ptr,args+i*8)
+  }
+  let fun:Vec<u64>=[]
+  for nm in [c"embed",c"rms",c"mm",c"score",c"softmax",c"context",c"residual",c"relu",c"embed_pos",c"score_last",c"softmax_last",c"context_last",c"mm_vec",c"mm_vec8",c"score_last_ring",c"context_last_ring",c"qkv_vec8",c"mm_fma",c"qkv_fma_direct"] {
+    let f:u64=0;ck(Cuda.module_func(fp(d,c"cuModuleGetFunction")?,mut f,module,nm),"function")?;fun.push(f)
+  }
+  let create=fp(d,c"cuEventCreate")?;let destroy=fp(d,c"cuEventDestroy_v2")?;let start:u64=0;let end:u64=0
+  ck(Cuda.ev_create(create,mut start,0),"event")?;defer{ck(Cuda.ev_destroy(destroy,start),"free event")?}
+  ck(Cuda.ev_create(create,mut end,0),"event")?;defer{ck(Cuda.ev_destroy(destroy,end),"free event")?}
+  let h2d=fp(d,c"cuMemcpyHtoD_v2")?;let sync=fp(d,c"cuCtxSynchronize")?;let load0=ticks()?;memory_report("load-begin")?
+  let resident=if mode!="eager" {load_staged(c,corpus,dw,d,h2d,sync)?} else {load_eager(c,corpus,dw,h2d,sync)?}
+  let load1=ticks()?;let ready=ticks()?;let hz:i64=0;if Win.freq(mut hz)==0 {fail Bad{op:"QPC",rc:-55}}
+  let s=GpuSession{epilogue:true,dll:d,args,fun:move fun,arena,offsets:move offsets,token_ptr,resident:move resident,start,end,h2d,d2h:fp(d,c"cuMemcpyDtoH_v2")?,launch:fp(d,c"cuLaunchKernel")?,ev_record:fp(d,c"cuEventRecord")?,ev_sync:fp(d,c"cuEventSynchronize" )?,ev_elapsed:fp(d,c"cuEventElapsedTime")?,sync}
+  // The first event function consumes an event handle, not a context handle: use the proper event synchronization API.
+  std.sys.Stdio.write_out("READY,$mode,QPC_hz=$hz,init_ticks=${load0-start0},load_ticks=${load1-load0},ready_ticks=${ready-start0},explicit_device_bytes=85228032,weights_uploaded=81295360\n")?
+  memory_report("ready")?;vram_report(d,"ready")?
+  let limit=if mode=="staged8"{8u64}else if mode=="staged128"{128u64}else if mode=="forced193"{193u64}else{512u64};let prompt=if mode=="staged8"{tok.encode("Sabah",false)}else{tok.encode("The quiet morning light falls across the river.",false)};let first=online(s,c,prompt.view_of(),"first",limit,mode=="forced193")?;vram_report(d,"first-done")?
+  let warm=online(s,c,prompt.view_of(),"warm",limit,mode=="forced193")?;if warm!=first {fail Bad{op:"nondeterministic inference",rc:-56}};vram_report(d,"warm-done")?
+  std.sys.Stdio.write_out("WINDOW_STRESS,context=64,prompt=${prompt.len()},generated=$limit,eos=continue\n")?
+
+}
+pub fn main()->u8 needs {std.sys.Stdio,std.sys.Fs,std.sys.Env} {
+  let cli=std.os.args();if cli.len()!=1 || (cli[0]!="staged8" && cli[0]!="staged128" && cli[0]!="staged512" && cli[0]!="forced193") {return 1}
+  provide {std.Unsafe} {provide {Win,Cuda} {
+    let dll=Win.load(c"C:\\Windows\\System32\\nvcuda.dll");if dll==0 {return 1}
+    let result=try {inference(dll,cli[0])?;0u8} catch {Bad{op,rc}=>{std.sys.Stdio.eprintln("ERROR $op rc=$rc");1u8},std.sys.IoError{..}=>{1u8}}
+    if Win.unload(dll)==0 {return 2};result
+  }}
+}

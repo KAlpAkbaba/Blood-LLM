@@ -1,0 +1,506 @@
+{
+  "scope": "V276 separate parallel FP64 down reduction only vs V270 combined FMA baseline; other ops unchanged; 3 matched rotating triplets at 8/128/512, no promotion",
+  "data": {
+    "8": {
+      "pairs": [
+        {
+          "strict": {
+            "n": 8,
+            "ttft_ms": 1.9286,
+            "tg": 662.1201085876978,
+            "peak_rss_bytes": 134471680,
+            "pre": 1.3988,
+            "post": null,
+            "post_p95": null
+          },
+          "fma": {
+            "n": 8,
+            "ttft_ms": 2.2417,
+            "tg": 934.2676009342676,
+            "peak_rss_bytes": 158728192,
+            "pre": 1.0631,
+            "post": null,
+            "post_p95": null
+          },
+          "torch": {
+            "n": 8,
+            "ttft_ms": 4.2996,
+            "tg": 714.898484415213,
+            "peak_rss_bytes": 1115033600,
+            "pre": 1.3833,
+            "post": null,
+            "post_p95": null
+          },
+          "first_fma_strict": {
+            "max": 1.0658141036401503e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "first_fma_torch": {
+            "max": 3.730349362740526e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "warm_fma_strict": {
+            "max": 1.0658141036401503e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "warm_fma_torch": {
+            "max": 3.730349362740526e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "ttft_gain": -0.1623457430260291,
+          "tg_ratio": 1.4110243576910244
+        },
+        {
+          "strict": {
+            "n": 8,
+            "ttft_ms": 2.0981,
+            "tg": 729.2730189819349,
+            "peak_rss_bytes": 134443008,
+            "pre": 1.3677,
+            "post": null,
+            "post_p95": null
+          },
+          "fma": {
+            "n": 8,
+            "ttft_ms": 2.3996,
+            "tg": 912.2304033361569,
+            "peak_rss_bytes": 134500352,
+            "pre": 1.044,
+            "post": null,
+            "post_p95": null
+          },
+          "torch": {
+            "n": 8,
+            "ttft_ms": 4.3823,
+            "tg": 712.1999857560003,
+            "peak_rss_bytes": 1116467200,
+            "pre": 1.4258,
+            "post": null,
+            "post_p95": null
+          },
+          "first_fma_strict": {
+            "max": 1.0658141036401503e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "first_fma_torch": {
+            "max": 3.730349362740526e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "warm_fma_strict": {
+            "max": 1.0658141036401503e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "warm_fma_torch": {
+            "max": 3.730349362740526e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "ttft_gain": -0.14370144416376718,
+          "tg_ratio": 1.250876392780348
+        },
+        {
+          "strict": {
+            "n": 8,
+            "ttft_ms": 2.3812,
+            "tg": 703.2278156739434,
+            "peak_rss_bytes": 134643712,
+            "pre": 1.3851,
+            "post": null,
+            "post_p95": null
+          },
+          "fma": {
+            "n": 8,
+            "ttft_ms": 1.9813,
+            "tg": 891.776546276833,
+            "peak_rss_bytes": 134754304,
+            "pre": 1.0471,
+            "post": null,
+            "post_p95": null
+          },
+          "torch": {
+            "n": 8,
+            "ttft_ms": 4.2949,
+            "tg": 659.5187397539053,
+            "peak_rss_bytes": 1115721728,
+            "pre": 1.4941,
+            "post": null,
+            "post_p95": null
+          },
+          "first_fma_strict": {
+            "max": 1.0658141036401503e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "first_fma_torch": {
+            "max": 3.730349362740526e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "warm_fma_strict": {
+            "max": 1.0658141036401503e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "warm_fma_torch": {
+            "max": 3.730349362740526e-14,
+            "ids_equal": true,
+            "num_logits": 3367
+          },
+          "ttft_gain": 0.16794053418444488,
+          "tg_ratio": 1.2681189884706032
+        }
+      ],
+      "strict_ttft": 2.0981,
+      "fma_ttft": 2.2417,
+      "torch_ttft": 4.2996,
+      "strict_tg": 703.2278156739434,
+      "fma_tg": 912.2304033361569,
+      "torch_tg": 712.1999857560003,
+      "paired_ttft_gain": -0.14370144416376718,
+      "paired_tg_ratio": 1.2681189884706032,
+      "ids_equal": true,
+      "max_fma_strict": 1.0658141036401503e-14
+    },
+    "128": {
+      "pairs": [
+        {
+          "strict": {
+            "n": 128,
+            "ttft_ms": 3.6409,
+            "tg": 671.4723644180979,
+            "peak_rss_bytes": 134565888,
+            "pre": 1.40425,
+            "post": 1.4277,
+            "post_p95": 1.8243
+          },
+          "fma": {
+            "n": 128,
+            "ttft_ms": 3.6721,
+            "tg": 885.9125946077918,
+            "peak_rss_bytes": 134479872,
+            "pre": 1.08765,
+            "post": 1.0822,
+            "post_p95": 1.4136
+          },
+          "torch": {
+            "n": 128,
+            "ttft_ms": 7.6079,
+            "tg": 688.6462299601236,
+            "peak_rss_bytes": 1115238400,
+            "pre": 1.2847,
+            "post": 1.4012,
+            "post_p95": 1.8669
+          },
+          "first_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "first_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "warm_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "warm_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "ttft_gain": -0.008569309786041979,
+          "tg_ratio": 1.3193582365456382
+        },
+        {
+          "strict": {
+            "n": 128,
+            "ttft_ms": 4.1534,
+            "tg": 677.7501044642386,
+            "peak_rss_bytes": 134455296,
+            "pre": 1.41485,
+            "post": 1.4086,
+            "post_p95": 1.7931
+          },
+          "fma": {
+            "n": 128,
+            "ttft_ms": 3.6511,
+            "tg": 884.180684759649,
+            "peak_rss_bytes": 134586368,
+            "pre": 1.07245,
+            "post": 1.0808,
+            "post_p95": 1.3845
+          },
+          "torch": {
+            "n": 128,
+            "ttft_ms": 7.5985,
+            "tg": 689.5177556251347,
+            "peak_rss_bytes": 1115414528,
+            "pre": 1.33955,
+            "post": 1.3712,
+            "post_p95": 1.9493
+          },
+          "first_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "first_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "warm_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "warm_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "ttft_gain": 0.12093706361053602,
+          "tg_ratio": 1.3045821445628456
+        },
+        {
+          "strict": {
+            "n": 128,
+            "ttft_ms": 3.585,
+            "tg": 687.9374767753391,
+            "peak_rss_bytes": 134635520,
+            "pre": 1.4015,
+            "post": 1.4066,
+            "post_p95": 1.778
+          },
+          "fma": {
+            "n": 128,
+            "ttft_ms": 3.5307,
+            "tg": 886.2377741056674,
+            "peak_rss_bytes": 134406144,
+            "pre": 1.0627499999999999,
+            "post": 1.0684,
+            "post_p95": 1.4006
+          },
+          "torch": {
+            "n": 128,
+            "ttft_ms": 8.1199,
+            "tg": 598.1759871434554,
+            "peak_rss_bytes": 1115561984,
+            "pre": 1.5615,
+            "post": 1.6369,
+            "post_p95": 2.0528
+          },
+          "first_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "first_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "warm_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "warm_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 45325
+          },
+          "ttft_gain": 0.015146443514644337,
+          "tg_ratio": 1.2882533718904918
+        }
+      ],
+      "strict_ttft": 3.6409,
+      "fma_ttft": 3.6511,
+      "torch_ttft": 7.6079,
+      "strict_tg": 677.7501044642386,
+      "fma_tg": 885.9125946077918,
+      "torch_tg": 688.6462299601236,
+      "paired_ttft_gain": 0.015146443514644337,
+      "paired_tg_ratio": 1.3045821445628456,
+      "ids_equal": true,
+      "max_fma_strict": 1.7763568394002505e-14
+    },
+    "512": {
+      "pairs": [
+        {
+          "strict": {
+            "n": 512,
+            "ttft_ms": 3.7376,
+            "tg": 674.7096635852724,
+            "peak_rss_bytes": 137359360,
+            "pre": 1.4675,
+            "post": 1.4113,
+            "post_p95": 1.7829
+          },
+          "fma": {
+            "n": 512,
+            "ttft_ms": 3.5775,
+            "tg": 895.8024031696328,
+            "peak_rss_bytes": 137269248,
+            "pre": 1.05955,
+            "post": 1.0627,
+            "post_p95": 1.3933
+          },
+          "torch": {
+            "n": 512,
+            "ttft_ms": 8.5678,
+            "tg": 691.5328902380321,
+            "peak_rss_bytes": 1115774976,
+            "pre": 1.30985,
+            "post": 1.382,
+            "post_p95": 1.8024
+          },
+          "first_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "first_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "warm_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "warm_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "ttft_gain": 0.04283497431506844,
+          "tg_ratio": 1.3276857462060314
+        },
+        {
+          "strict": {
+            "n": 512,
+            "ttft_ms": 3.558,
+            "tg": 676.39824157636,
+            "peak_rss_bytes": 137199616,
+            "pre": 1.4195000000000002,
+            "post": 1.4131,
+            "post_p95": 1.7879
+          },
+          "fma": {
+            "n": 512,
+            "ttft_ms": 3.5192,
+            "tg": 893.6680210429963,
+            "peak_rss_bytes": 137228288,
+            "pre": 1.05585,
+            "post": 1.0631,
+            "post_p95": 1.3977
+          },
+          "torch": {
+            "n": 512,
+            "ttft_ms": 7.5944,
+            "tg": 710.4301856363807,
+            "peak_rss_bytes": 1115680768,
+            "pre": 1.2299,
+            "post": 1.3163,
+            "post_p95": 1.9589
+          },
+          "first_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "first_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "warm_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "warm_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "ttft_gain": 0.01090500281056761,
+          "tg_ratio": 1.3212157662626158
+        },
+        {
+          "strict": {
+            "n": 512,
+            "ttft_ms": 3.747,
+            "tg": 674.3842976940808,
+            "peak_rss_bytes": 137338880,
+            "pre": 1.4374500000000001,
+            "post": 1.424,
+            "post_p95": 1.8305
+          },
+          "fma": {
+            "n": 512,
+            "ttft_ms": 3.5216,
+            "tg": 907.4690563706991,
+            "peak_rss_bytes": 137216000,
+            "pre": 1.0665,
+            "post": 1.0635,
+            "post_p95": 1.3819
+          },
+          "torch": {
+            "n": 512,
+            "ttft_ms": 8.281,
+            "tg": 693.9200248344607,
+            "peak_rss_bytes": 1115381760,
+            "pre": 1.24635,
+            "post": 1.3612,
+            "post_p95": 1.8946
+          },
+          "first_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "first_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "warm_fma_strict": {
+            "max": 1.7763568394002505e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "warm_fma_torch": {
+            "max": 4.618527782440651e-14,
+            "ids_equal": true,
+            "num_logits": 144781
+          },
+          "ttft_gain": 0.06015479049906591,
+          "tg_ratio": 1.3456260169069831
+        }
+      ],
+      "strict_ttft": 3.7376,
+      "fma_ttft": 3.5216,
+      "torch_ttft": 8.281,
+      "strict_tg": 674.7096635852724,
+      "fma_tg": 895.8024031696328,
+      "torch_tg": 693.9200248344607,
+      "paired_ttft_gain": 0.04283497431506844,
+      "paired_tg_ratio": 1.3276857462060314,
+      "ids_equal": true,
+      "max_fma_strict": 1.7763568394002505e-14
+    }
+  }
+}

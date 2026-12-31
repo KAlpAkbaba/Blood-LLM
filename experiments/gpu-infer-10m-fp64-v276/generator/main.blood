@@ -1,0 +1,11 @@
+namespace redgen
+pub fn main()->u8 needs {std.sys.Fs,std.sys.Stdio} fails {std.sys.IoError}{
+ let out=std.bytes.Bytes.with_capacity(8192)
+ out.push_str("\n.visible .entry down_parallel_fma(.param .u64 p0,.param .u64 p1,.param .u64 p2,.param .u64 p3,.param .u64 p4,.param .u64 p5) {\n.shared .align 8 .b8 red[1024];\n.reg .pred %p,%q;\n.reg .b32 %t,%b,%lc,%j,%col,%ib;\n.reg .b64 %a,%bb,%c,%oa,%ob,%pa,%pb,%pc,%sb,%sp,%sq,%so;\n.reg .f64 %x,%y,%z,%u;\nmov.u32 %t,%tid.x;mov.u32 %b,%ctaid.x;rem.u32 %lc,%t,4;div.u32 %j,%t,4;mad.lo.u32 %col,%b,4,%lc;\nld.param.u64 %a,[p0];ld.param.u64 %bb,[p1];ld.param.u64 %c,[p2];mov.u64 %sb,red;\nmov.f64 %z,0d0000000000000000;\nPART_LOOP:\nmul.wide.u32 %oa,%j,8;mad.lo.u32 %ib,%j,640,%col;mul.wide.u32 %ob,%ib,8;\nadd.u64 %pa,%a,%oa;add.u64 %pb,%bb,%ob;ld.global.f64 %x,[%pa];ld.global.f64 %y,[%pb];\nfma.rn.f64 %z,%x,%y,%z;\nadd.u32 %j,%j,32;setp.lt.u32 %q,%j,1280;@%q bra PART_LOOP;\nmul.wide.u32 %so,%t,8;add.u64 %sp,%sb,%so;st.shared.f64 [%sp],%z;bar.sync 0;\n")
+ for stride in [64u64,32u64,16u64,8u64,4u64] {
+   out.push_str("setp.ge.u32 %p,%t,$stride;@%p bra RED_$stride;ld.shared.f64 %z,[%sp];add.u64 %sq,%sp,${stride*8};ld.shared.f64 %u,[%sq];add.rn.f64 %z,%z,%u;st.shared.f64 [%sp],%z;\nRED_$stride:bar.sync 0;\n")
+ }
+ out.push_str("setp.ge.u32 %p,%t,4;@%p bra RED_END;\nld.shared.f64 %z,[%sp];mul.wide.u32 %oa,%col,8;add.u64 %pc,%c,%oa;st.global.f64 [%pc],%z;\nRED_END:ret;\n}\n")
+ std.sys.Fs.write_atomic("generated.ptx",out.view_of())?
+ 0
+}

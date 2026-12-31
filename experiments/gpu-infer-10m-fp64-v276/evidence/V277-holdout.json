@@ -1,0 +1,194 @@
+{
+  "scope": "Separate V276 parallel down reduction clamped ring, actual 4 fresh frozen docs forced byte input, matched strictly ordered V253 and independent PyTorch V247; no training or promotion",
+  "corpus_sha": "22F69176932E39EE1B3A5E8A57876E02C9A3B1059FB7921705F5137AC40FEAC1",
+  "reports": [
+    {
+      "id": "en-doyle",
+      "num_logits": 229992,
+      "fma_vs_strict": {
+        "max": 1.9539925233402755e-14,
+        "rms": 3.2939330711013702e-15,
+        "argmax_matches": 888
+      },
+      "fma_vs_torch": {
+        "max": 3.375077994860476e-14,
+        "rms": 5.620707955067243e-15,
+        "argmax_matches": 888
+      },
+      "quality": {
+        "fma": {
+          "n": 888,
+          "correct": 156,
+          "loss_sum": 3094.3573348438954,
+          "ce": 3.48463663833772,
+          "ppl": 32.610575523853576
+        },
+        "strict": {
+          "n": 888,
+          "correct": 156,
+          "loss_sum": 3094.3573348438954,
+          "ce": 3.48463663833772,
+          "ppl": 32.610575523853576
+        },
+        "torch": {
+          "n": 888,
+          "correct": 156,
+          "loss_sum": 3094.3573348438954,
+          "ce": 3.48463663833772,
+          "ppl": 32.610575523853576
+        }
+      },
+      "majority_space": 156,
+      "pre_ms": 1.06,
+      "post_ms": 1.0651,
+      "reset_count": 0
+    },
+    {
+      "id": "en-austen",
+      "num_logits": 231546,
+      "fma_vs_strict": {
+        "max": 1.7763568394002505e-14,
+        "rms": 3.2421609663028685e-15,
+        "argmax_matches": 894
+      },
+      "fma_vs_torch": {
+        "max": 4.263256414560601e-14,
+        "rms": 5.655771987567872e-15,
+        "argmax_matches": 894
+      },
+      "quality": {
+        "fma": {
+          "n": 894,
+          "correct": 163,
+          "loss_sum": 4189.847358033864,
+          "ce": 4.686630154400295,
+          "ppl": 108.48697876545691
+        },
+        "strict": {
+          "n": 894,
+          "correct": 163,
+          "loss_sum": 4189.847358033864,
+          "ce": 4.686630154400295,
+          "ppl": 108.48697876545691
+        },
+        "torch": {
+          "n": 894,
+          "correct": 163,
+          "loss_sum": 4189.847358033864,
+          "ce": 4.686630154400295,
+          "ppl": 108.48697876545691
+        }
+      },
+      "majority_space": 163,
+      "pre_ms": 1.0676,
+      "post_ms": 1.0677,
+      "reset_count": 0
+    },
+    {
+      "id": "tr-rainbow",
+      "num_logits": 231028,
+      "fma_vs_strict": {
+        "max": 1.9539925233402755e-14,
+        "rms": 3.2756305334102463e-15,
+        "argmax_matches": 892
+      },
+      "fma_vs_torch": {
+        "max": 3.907985046680551e-14,
+        "rms": 5.636135885077873e-15,
+        "argmax_matches": 892
+      },
+      "quality": {
+        "fma": {
+          "n": 892,
+          "correct": 106,
+          "loss_sum": 3879.621406074449,
+          "ce": 4.3493513521014,
+          "ppl": 77.42822297887697
+        },
+        "strict": {
+          "n": 892,
+          "correct": 106,
+          "loss_sum": 3879.6214060744496,
+          "ce": 4.349351352101401,
+          "ppl": 77.42822297887705
+        },
+        "torch": {
+          "n": 892,
+          "correct": 106,
+          "loss_sum": 3879.621406074449,
+          "ce": 4.3493513521014,
+          "ppl": 77.42822297887697
+        }
+      },
+      "majority_space": 106,
+      "pre_ms": 1.0661,
+      "post_ms": 1.0683,
+      "reset_count": 0
+    },
+    {
+      "id": "tr-aurora",
+      "num_logits": 228438,
+      "fma_vs_strict": {
+        "max": 1.9539925233402755e-14,
+        "rms": 3.3018810197279863e-15,
+        "argmax_matches": 882
+      },
+      "fma_vs_torch": {
+        "max": 3.730349362740526e-14,
+        "rms": 5.6908720578196134e-15,
+        "argmax_matches": 882
+      },
+      "quality": {
+        "fma": {
+          "n": 882,
+          "correct": 103,
+          "loss_sum": 3681.735424267518,
+          "ce": 4.174303202117367,
+          "ppl": 64.99453582409625
+        },
+        "strict": {
+          "n": 882,
+          "correct": 103,
+          "loss_sum": 3681.735424267518,
+          "ce": 4.174303202117367,
+          "ppl": 64.99453582409625
+        },
+        "torch": {
+          "n": 882,
+          "correct": 103,
+          "loss_sum": 3681.735424267518,
+          "ce": 4.174303202117367,
+          "ppl": 64.99453582409625
+        }
+      },
+      "majority_space": 103,
+      "pre_ms": 1.0634,
+      "post_ms": 1.0869,
+      "reset_count": 0
+    }
+  ],
+  "aggregate": {
+    "fma": {
+      "n": 3556,
+      "correct": 528,
+      "ce": 4.174792329364378,
+      "ppl": 65.02633419856632
+    },
+    "strict": {
+      "n": 3556,
+      "correct": 528,
+      "ce": 4.174792329364378,
+      "ppl": 65.02633419856632
+    },
+    "torch": {
+      "n": 3556,
+      "correct": 528,
+      "ce": 4.174792329364378,
+      "ppl": 65.02633419856632
+    }
+  },
+  "majority_space": 528,
+  "logits": 921004,
+  "max_fma_strict": 1.9539925233402755e-14,
+  "argmax_matches": 3556
+}

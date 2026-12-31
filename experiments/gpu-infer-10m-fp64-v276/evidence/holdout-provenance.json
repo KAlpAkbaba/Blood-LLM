@@ -1,0 +1,53 @@
+{
+  "scope": "fresh public domain or CC-BY-SA 4.0 source excerpts for private validation only; no training; fixed four distinct docs, no tuning; license/attribution separate",
+  "docs": [
+    {
+      "id": "en-doyle",
+      "lang": "en",
+      "source": "https://www.gutenberg.org/cache/epub/1661/pg1661.txt",
+      "final_url": "https://www.gutenberg.org/cache/epub/1661/pg1661.txt",
+      "license": "Public domain in USA; original 1892, author died 1930; Project Gutenberg source edition 2023",
+      "raw_sha": "922E2A12CCB43A4C9544C260B2166C6AD2097AEB5957FAEEE113F173BB857CD0",
+      "sample_sha": "E102AF6820E57D48DF0F55C60A8FB0C971EB48DB28E38B4702B1EAD3CB184567",
+      "utf8_bytes": 888,
+      "train_holdout_5gram_overlap": 0,
+      "normalization": "NFC; whitespace collapse; first continuous body prefix, cut at word; Wikipedia caption/ref exclusion; no EOS target for truncated passage"
+    },
+    {
+      "id": "en-austen",
+      "lang": "en",
+      "source": "https://www.gutenberg.org/cache/epub/1342/pg1342.txt",
+      "final_url": "https://www.gutenberg.org/cache/epub/1342/pg1342.txt",
+      "license": "Public domain in USA; original 1813, author died 1817; Project Gutenberg source edition 2026",
+      "raw_sha": "DB9ADA266958B1876BB95ABEDC2E9531813DAAFCB2FF9C6CF1218D1BFE856883",
+      "sample_sha": "42469993CD2FDC97085B8A1C2C6D0D28940CE656B7C10C6B0DCC7DDBFCA907C7",
+      "utf8_bytes": 894,
+      "train_holdout_5gram_overlap": 0,
+      "normalization": "NFC; whitespace collapse; first continuous body prefix, cut at word; Wikipedia caption/ref exclusion; no EOS target for truncated passage"
+    },
+    {
+      "id": "tr-rainbow",
+      "lang": "tr",
+      "source": "https://tr.wikipedia.org/w/index.php?title=G%C3%B6kku%C5%9Fa%C4%9F%C4%B1&oldid=38239654",
+      "final_url": "https://tr.wikipedia.org/w/index.php?title=G%C3%B6kku%C5%9Fa%C4%9F%C4%B1&oldid=38239654",
+      "license": "CC BY-SA 4.0, Wikipedia contributors; pinned revision 38239654",
+      "raw_sha": "0C90F95BC348FBC993A468772FCD1F44C36A07D1EC62C5FA4B758B26662DDF08",
+      "sample_sha": "726A4F860B0BCED45BD236F09A7791A574E33DF6067B55D6417E89D2E52C1C63",
+      "utf8_bytes": 892,
+      "train_holdout_5gram_overlap": 0,
+      "normalization": "NFC; whitespace collapse; first continuous body prefix, cut at word; Wikipedia caption/ref exclusion; no EOS target for truncated passage"
+    },
+    {
+      "id": "tr-aurora",
+      "lang": "tr",
+      "source": "https://tr.wikipedia.org/w/index.php?title=Kutup_%C4%B1%C5%9F%C4%B1klar%C4%B1&oldid=37689509",
+      "final_url": "https://tr.wikipedia.org/w/index.php?title=Kutup_%C4%B1%C5%9F%C4%B1klar%C4%B1&oldid=37689509",
+      "license": "CC BY-SA 4.0, Wikipedia contributors; pinned revision 37689509",
+      "raw_sha": "055D768617013A5B14B184C81D10CD0E4CE5AE33A16CC2BBA4D5B1248ACA160B",
+      "sample_sha": "41B7FC65598051CB1F5692C0FD709ED07FE92540E6A9966748DDCE5907418F79",
+      "utf8_bytes": 882,
+      "train_holdout_5gram_overlap": 0,
+      "normalization": "NFC; whitespace collapse; first continuous body prefix, cut at word; Wikipedia caption/ref exclusion; no EOS target for truncated passage"
+    }
+  ]
+}
