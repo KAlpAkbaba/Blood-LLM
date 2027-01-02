@@ -1,3 +1,9 @@
+# Current beta research limitations
+
+Windows source quickstart requires preinstalled Blood/Clang/SDK and is verified on the development host, not externally reproduced on clean independent hardware. GPU Qwen support is model-specific and remains experimental, not a universal serving runtime. 0.6B/1.5B/3B measurements are separately scoped; current competitor versions, larger models, further CPU scaling and training are open. No full NVIDIA driver replacement, no universal GPU superiority or conversational-quality claim. The native numerical stack retains OS, compiler and NVIDIA user-mode driver dependencies. For measured comparisons and rejected candidates see BENCHMARKS.json and research/qwen/comparisons/README.md.
+
+## Historical limitations
+
 # Limitations and rejected gates
 
 - Research alpha, fixed tiny architectures, toy byte predictions rather than chat AI or a production LLM. Validated fixed million/10-million parameter FP64 research only; no billion parameter training, BPE, standard GGUF/safetensors interoperability, production distributed engine, full PyTorch/llama.cpp feature set, mature GPU compilation, or general speed claim.

@@ -1,0 +1,2266 @@
+{
+  "hidden": 2048,
+  "ffn": 11008,
+  "layers": 36,
+  "q_heads": 16,
+  "kv_heads": 2,
+  "head": 128,
+  "group": 8,
+  "vocab": 151936,
+  "packed_qkv": 2560,
+  "raw_bytes": 6171877376,
+  "parameters": 3085938688,
+  "tensors": 434,
+  "shards": [
+    "model-00001-of-00002.safetensors",
+    "model-00002-of-00002.safetensors"
+  ],
+  "packed_start": 5794205696,
+  "packed_stride": 10490880,
+  "segments": [
+    [
+      0,
+      30208,
+      757604352,
+      0
+    ],
+    [
+      0,
+      758683648,
+      8388608,
+      757604352
+    ],
+    [
+      0,
+      776514048,
+      135274496,
+      765992960
+    ],
+    [
+      0,
+      912837632,
+      8388608,
+      901267456
+    ],
+    [
+      0,
+      930668032,
+      135274496,
+      909656064
+    ],
+    [
+      0,
+      1066991616,
+      8388608,
+      1044930560
+    ],
+    [
+      0,
+      1084822016,
+      135274496,
+      1053319168
+    ],
+    [
+      0,
+      1221145600,
+      8388608,
+      1188593664
+    ],
+    [
+      0,
+      1238976000,
+      135274496,
+      1196982272
+    ],
+    [
+      0,
+      1375299584,
+      8388608,
+      1332256768
+    ],
+    [
+      0,
+      1393129984,
+      135274496,
+      1340645376
+    ],
+    [
+      0,
+      1529453568,
+      8388608,
+      1475919872
+    ],
+    [
+      0,
+      1547283968,
+      135274496,
+      1484308480
+    ],
+    [
+      0,
+      1683607552,
+      8388608,
+      1619582976
+    ],
+    [
+      0,
+      1701437952,
+      135274496,
+      1627971584
+    ],
+    [
+      0,
+      1837761536,
+      8388608,
+      1763246080
+    ],
+    [
+      0,
+      1855591936,
+      135274496,
+      1771634688
+    ],
+    [
+      0,
+      1991915520,
+      8388608,
+      1906909184
+    ],
+    [
+      0,
+      2009745920,
+      135274496,
+      1915297792
+    ],
+    [
+      0,
+      2146069504,
+      8388608,
+      2050572288
+    ],
+    [
+      0,
+      2163899904,
+      135274496,
+      2058960896
+    ],
+    [
+      0,
+      2300223488,
+      8388608,
+      2194235392
+    ],
+    [
+      0,
+      2318053888,
+      135274496,
+      2202624000
+    ],
+    [
+      0,
+      2454377472,
+      8388608,
+      2337898496
+    ],
+    [
+      0,
+      2472207872,
+      135274496,
+      2346287104
+    ],
+    [
+      0,
+      2608531456,
+      8388608,
+      2481561600
+    ],
+    [
+      0,
+      2626361856,
+      135274496,
+      2489950208
+    ],
+    [
+      0,
+      2762685440,
+      8388608,
+      2625224704
+    ],
+    [
+      0,
+      2780515840,
+      90185728,
+      2633613312
+    ],
+    [
+      0,
+      2871750656,
+      8388608,
+      2723799040
+    ],
+    [
+      0,
+      2889581056,
+      135274496,
+      2732187648
+    ],
+    [
+      0,
+      3025904640,
+      8388608,
+      2867462144
+    ],
+    [
+      0,
+      3043735040,
+      135274496,
+      2875850752
+    ],
+    [
+      0,
+      3180058624,
+      8388608,
+      3011125248
+    ],
+    [
+      0,
+      3197889024,
+      135274496,
+      3019513856
+    ],
+    [
+      0,
+      3334212608,
+      8388608,
+      3154788352
+    ],
+    [
+      0,
+      3352043008,
+      135274496,
+      3163176960
+    ],
+    [
+      0,
+      3488366592,
+      8388608,
+      3298451456
+    ],
+    [
+      0,
+      3506196992,
+      135274496,
+      3306840064
+    ],
+    [
+      0,
+      3642520576,
+      8388608,
+      3442114560
+    ],
+    [
+      0,
+      3660350976,
+      135274496,
+      3450503168
+    ],
+    [
+      0,
+      3796674560,
+      8388608,
+      3585777664
+    ],
+    [
+      0,
+      3814504960,
+      135274496,
+      3594166272
+    ],
+    [
+      0,
+      3950828544,
+      8388608,
+      3729440768
+    ],
+    [
+      1,
+      19408,
+      180363264,
+      3737829376
+    ],
+    [
+      1,
+      181431760,
+      8388608,
+      3918192640
+    ],
+    [
+      1,
+      199262160,
+      135274496,
+      3926581248
+    ],
+    [
+      1,
+      335585744,
+      8388608,
+      4061855744
+    ],
+    [
+      1,
+      353416144,
+      135274496,
+      4070244352
+    ],
+    [
+      1,
+      489739728,
+      8388608,
+      4205518848
+    ],
+    [
+      1,
+      507570128,
+      135274496,
+      4213907456
+    ],
+    [
+      1,
+      643893712,
+      8388608,
+      4349181952
+    ],
+    [
+      1,
+      661724112,
+      135274496,
+      4357570560
+    ],
+    [
+      1,
+      798047696,
+      8388608,
+      4492845056
+    ],
+    [
+      1,
+      815878096,
+      135274496,
+      4501233664
+    ],
+    [
+      1,
+      952201680,
+      8388608,
+      4636508160
+    ],
+    [
+      1,
+      970032080,
+      135274496,
+      4644896768
+    ],
+    [
+      1,
+      1106355664,
+      8388608,
+      4780171264
+    ],
+    [
+      1,
+      1124186064,
+      135274496,
+      4788559872
+    ],
+    [
+      1,
+      1260509648,
+      8388608,
+      4923834368
+    ],
+    [
+      1,
+      1278340048,
+      135274496,
+      4932222976
+    ],
+    [
+      1,
+      1414663632,
+      8388608,
+      5067497472
+    ],
+    [
+      1,
+      1432494032,
+      135274496,
+      5075886080
+    ],
+    [
+      1,
+      1568817616,
+      8388608,
+      5211160576
+    ],
+    [
+      1,
+      1586648016,
+      135274496,
+      5219549184
+    ],
+    [
+      1,
+      1722971600,
+      8388608,
+      5354823680
+    ],
+    [
+      1,
+      1740802000,
+      135274496,
+      5363212288
+    ],
+    [
+      1,
+      1877125584,
+      8388608,
+      5498486784
+    ],
+    [
+      1,
+      1894955984,
+      135274496,
+      5506875392
+    ],
+    [
+      1,
+      2031279568,
+      8388608,
+      5642149888
+    ],
+    [
+      1,
+      2049109968,
+      135274496,
+      5650538496
+    ],
+    [
+      1,
+      2185433552,
+      8388608,
+      5785812992
+    ],
+    [
+      1,
+      2203263952,
+      4096,
+      5794201600
+    ],
+    [
+      0,
+      767076352,
+      8388608,
+      5794205696
+    ],
+    [
+      0,
+      757635072,
+      1048576,
+      5802594304
+    ],
+    [
+      0,
+      775465472,
+      1048576,
+      5803642880
+    ],
+    [
+      0,
+      767072256,
+      4096,
+      5804691456
+    ],
+    [
+      0,
+      757634560,
+      512,
+      5804695552
+    ],
+    [
+      0,
+      775464960,
+      512,
+      5804696064
+    ],
+    [
+      0,
+      921230336,
+      8388608,
+      5804696576
+    ],
+    [
+      0,
+      911789056,
+      1048576,
+      5813085184
+    ],
+    [
+      0,
+      929619456,
+      1048576,
+      5814133760
+    ],
+    [
+      0,
+      921226240,
+      4096,
+      5815182336
+    ],
+    [
+      0,
+      911788544,
+      512,
+      5815186432
+    ],
+    [
+      0,
+      929618944,
+      512,
+      5815186944
+    ],
+    [
+      0,
+      2616924160,
+      8388608,
+      5815187456
+    ],
+    [
+      0,
+      2607482880,
+      1048576,
+      5823576064
+    ],
+    [
+      0,
+      2625313280,
+      1048576,
+      5824624640
+    ],
+    [
+      0,
+      2616920064,
+      4096,
+      5825673216
+    ],
+    [
+      0,
+      2607482368,
+      512,
+      5825677312
+    ],
+    [
+      0,
+      2625312768,
+      512,
+      5825677824
+    ],
+    [
+      0,
+      3034297344,
+      8388608,
+      5825678336
+    ],
+    [
+      0,
+      3024856064,
+      1048576,
+      5834066944
+    ],
+    [
+      0,
+      3042686464,
+      1048576,
+      5835115520
+    ],
+    [
+      0,
+      3034293248,
+      4096,
+      5836164096
+    ],
+    [
+      0,
+      3024855552,
+      512,
+      5836168192
+    ],
+    [
+      0,
+      3042685952,
+      512,
+      5836168704
+    ],
+    [
+      0,
+      3188451328,
+      8388608,
+      5836169216
+    ],
+    [
+      0,
+      3179010048,
+      1048576,
+      5844557824
+    ],
+    [
+      0,
+      3196840448,
+      1048576,
+      5845606400
+    ],
+    [
+      0,
+      3188447232,
+      4096,
+      5846654976
+    ],
+    [
+      0,
+      3179009536,
+      512,
+      5846659072
+    ],
+    [
+      0,
+      3196839936,
+      512,
+      5846659584
+    ],
+    [
+      0,
+      3342605312,
+      8388608,
+      5846660096
+    ],
+    [
+      0,
+      3333164032,
+      1048576,
+      5855048704
+    ],
+    [
+      0,
+      3350994432,
+      1048576,
+      5856097280
+    ],
+    [
+      0,
+      3342601216,
+      4096,
+      5857145856
+    ],
+    [
+      0,
+      3333163520,
+      512,
+      5857149952
+    ],
+    [
+      0,
+      3350993920,
+      512,
+      5857150464
+    ],
+    [
+      0,
+      3496759296,
+      8388608,
+      5857150976
+    ],
+    [
+      0,
+      3487318016,
+      1048576,
+      5865539584
+    ],
+    [
+      0,
+      3505148416,
+      1048576,
+      5866588160
+    ],
+    [
+      0,
+      3496755200,
+      4096,
+      5867636736
+    ],
+    [
+      0,
+      3487317504,
+      512,
+      5867640832
+    ],
+    [
+      0,
+      3505147904,
+      512,
+      5867641344
+    ],
+    [
+      0,
+      3650913280,
+      8388608,
+      5867641856
+    ],
+    [
+      0,
+      3641472000,
+      1048576,
+      5876030464
+    ],
+    [
+      0,
+      3659302400,
+      1048576,
+      5877079040
+    ],
+    [
+      0,
+      3650909184,
+      4096,
+      5878127616
+    ],
+    [
+      0,
+      3641471488,
+      512,
+      5878131712
+    ],
+    [
+      0,
+      3659301888,
+      512,
+      5878132224
+    ],
+    [
+      0,
+      3805067264,
+      8388608,
+      5878132736
+    ],
+    [
+      0,
+      3795625984,
+      1048576,
+      5886521344
+    ],
+    [
+      0,
+      3813456384,
+      1048576,
+      5887569920
+    ],
+    [
+      0,
+      3805063168,
+      4096,
+      5888618496
+    ],
+    [
+      0,
+      3795625472,
+      512,
+      5888622592
+    ],
+    [
+      0,
+      3813455872,
+      512,
+      5888623104
+    ],
+    [
+      0,
+      3959221248,
+      8388608,
+      5888623616
+    ],
+    [
+      0,
+      3949779968,
+      1048576,
+      5897012224
+    ],
+    [
+      0,
+      3967610368,
+      1048576,
+      5898060800
+    ],
+    [
+      0,
+      3959217152,
+      4096,
+      5899109376
+    ],
+    [
+      0,
+      3949779456,
+      512,
+      5899113472
+    ],
+    [
+      0,
+      3967609856,
+      512,
+      5899113984
+    ],
+    [
+      0,
+      1075384320,
+      8388608,
+      5899114496
+    ],
+    [
+      0,
+      1065943040,
+      1048576,
+      5907503104
+    ],
+    [
+      0,
+      1083773440,
+      1048576,
+      5908551680
+    ],
+    [
+      0,
+      1075380224,
+      4096,
+      5909600256
+    ],
+    [
+      0,
+      1065942528,
+      512,
+      5909604352
+    ],
+    [
+      0,
+      1083772928,
+      512,
+      5909604864
+    ],
+    [
+      0,
+      1229538304,
+      8388608,
+      5909605376
+    ],
+    [
+      0,
+      1220097024,
+      1048576,
+      5917993984
+    ],
+    [
+      0,
+      1237927424,
+      1048576,
+      5919042560
+    ],
+    [
+      0,
+      1229534208,
+      4096,
+      5920091136
+    ],
+    [
+      0,
+      1220096512,
+      512,
+      5920095232
+    ],
+    [
+      0,
+      1237926912,
+      512,
+      5920095744
+    ],
+    [
+      0,
+      1383692288,
+      8388608,
+      5920096256
+    ],
+    [
+      0,
+      1374251008,
+      1048576,
+      5928484864
+    ],
+    [
+      0,
+      1392081408,
+      1048576,
+      5929533440
+    ],
+    [
+      0,
+      1383688192,
+      4096,
+      5930582016
+    ],
+    [
+      0,
+      1374250496,
+      512,
+      5930586112
+    ],
+    [
+      0,
+      1392080896,
+      512,
+      5930586624
+    ],
+    [
+      0,
+      1537846272,
+      8388608,
+      5930587136
+    ],
+    [
+      0,
+      1528404992,
+      1048576,
+      5938975744
+    ],
+    [
+      0,
+      1546235392,
+      1048576,
+      5940024320
+    ],
+    [
+      0,
+      1537842176,
+      4096,
+      5941072896
+    ],
+    [
+      0,
+      1528404480,
+      512,
+      5941076992
+    ],
+    [
+      0,
+      1546234880,
+      512,
+      5941077504
+    ],
+    [
+      0,
+      1692000256,
+      8388608,
+      5941078016
+    ],
+    [
+      0,
+      1682558976,
+      1048576,
+      5949466624
+    ],
+    [
+      0,
+      1700389376,
+      1048576,
+      5950515200
+    ],
+    [
+      0,
+      1691996160,
+      4096,
+      5951563776
+    ],
+    [
+      0,
+      1682558464,
+      512,
+      5951567872
+    ],
+    [
+      0,
+      1700388864,
+      512,
+      5951568384
+    ],
+    [
+      0,
+      1846154240,
+      8388608,
+      5951568896
+    ],
+    [
+      0,
+      1836712960,
+      1048576,
+      5959957504
+    ],
+    [
+      0,
+      1854543360,
+      1048576,
+      5961006080
+    ],
+    [
+      0,
+      1846150144,
+      4096,
+      5962054656
+    ],
+    [
+      0,
+      1836712448,
+      512,
+      5962058752
+    ],
+    [
+      0,
+      1854542848,
+      512,
+      5962059264
+    ],
+    [
+      0,
+      2000308224,
+      8388608,
+      5962059776
+    ],
+    [
+      0,
+      1990866944,
+      1048576,
+      5970448384
+    ],
+    [
+      0,
+      2008697344,
+      1048576,
+      5971496960
+    ],
+    [
+      0,
+      2000304128,
+      4096,
+      5972545536
+    ],
+    [
+      0,
+      1990866432,
+      512,
+      5972549632
+    ],
+    [
+      0,
+      2008696832,
+      512,
+      5972550144
+    ],
+    [
+      0,
+      2154462208,
+      8388608,
+      5972550656
+    ],
+    [
+      0,
+      2145020928,
+      1048576,
+      5980939264
+    ],
+    [
+      0,
+      2162851328,
+      1048576,
+      5981987840
+    ],
+    [
+      0,
+      2154458112,
+      4096,
+      5983036416
+    ],
+    [
+      0,
+      2145020416,
+      512,
+      5983040512
+    ],
+    [
+      0,
+      2162850816,
+      512,
+      5983041024
+    ],
+    [
+      0,
+      2308616192,
+      8388608,
+      5983041536
+    ],
+    [
+      0,
+      2299174912,
+      1048576,
+      5991430144
+    ],
+    [
+      0,
+      2317005312,
+      1048576,
+      5992478720
+    ],
+    [
+      0,
+      2308612096,
+      4096,
+      5993527296
+    ],
+    [
+      0,
+      2299174400,
+      512,
+      5993531392
+    ],
+    [
+      0,
+      2317004800,
+      512,
+      5993531904
+    ],
+    [
+      0,
+      2462770176,
+      8388608,
+      5993532416
+    ],
+    [
+      0,
+      2453328896,
+      1048576,
+      6001921024
+    ],
+    [
+      0,
+      2471159296,
+      1048576,
+      6002969600
+    ],
+    [
+      0,
+      2462766080,
+      4096,
+      6004018176
+    ],
+    [
+      0,
+      2453328384,
+      512,
+      6004022272
+    ],
+    [
+      0,
+      2471158784,
+      512,
+      6004022784
+    ],
+    [
+      0,
+      2771078144,
+      8388608,
+      6004023296
+    ],
+    [
+      0,
+      2761636864,
+      1048576,
+      6012411904
+    ],
+    [
+      0,
+      2779467264,
+      1048576,
+      6013460480
+    ],
+    [
+      0,
+      2771074048,
+      4096,
+      6014509056
+    ],
+    [
+      0,
+      2761636352,
+      512,
+      6014513152
+    ],
+    [
+      0,
+      2779466752,
+      512,
+      6014513664
+    ],
+    [
+      0,
+      2880143360,
+      8388608,
+      6014514176
+    ],
+    [
+      0,
+      2870702080,
+      1048576,
+      6022902784
+    ],
+    [
+      0,
+      2888532480,
+      1048576,
+      6023951360
+    ],
+    [
+      0,
+      2880139264,
+      4096,
+      6024999936
+    ],
+    [
+      0,
+      2870701568,
+      512,
+      6025004032
+    ],
+    [
+      0,
+      2888531968,
+      512,
+      6025004544
+    ],
+    [
+      1,
+      189824464,
+      8388608,
+      6025005056
+    ],
+    [
+      1,
+      180383184,
+      1048576,
+      6033393664
+    ],
+    [
+      1,
+      198213584,
+      1048576,
+      6034442240
+    ],
+    [
+      1,
+      189820368,
+      4096,
+      6035490816
+    ],
+    [
+      1,
+      180382672,
+      512,
+      6035494912
+    ],
+    [
+      1,
+      198213072,
+      512,
+      6035495424
+    ],
+    [
+      1,
+      343978448,
+      8388608,
+      6035495936
+    ],
+    [
+      1,
+      334537168,
+      1048576,
+      6043884544
+    ],
+    [
+      1,
+      352367568,
+      1048576,
+      6044933120
+    ],
+    [
+      1,
+      343974352,
+      4096,
+      6045981696
+    ],
+    [
+      1,
+      334536656,
+      512,
+      6045985792
+    ],
+    [
+      1,
+      352367056,
+      512,
+      6045986304
+    ],
+    [
+      1,
+      498132432,
+      8388608,
+      6045986816
+    ],
+    [
+      1,
+      488691152,
+      1048576,
+      6054375424
+    ],
+    [
+      1,
+      506521552,
+      1048576,
+      6055424000
+    ],
+    [
+      1,
+      498128336,
+      4096,
+      6056472576
+    ],
+    [
+      1,
+      488690640,
+      512,
+      6056476672
+    ],
+    [
+      1,
+      506521040,
+      512,
+      6056477184
+    ],
+    [
+      1,
+      652286416,
+      8388608,
+      6056477696
+    ],
+    [
+      1,
+      642845136,
+      1048576,
+      6064866304
+    ],
+    [
+      1,
+      660675536,
+      1048576,
+      6065914880
+    ],
+    [
+      1,
+      652282320,
+      4096,
+      6066963456
+    ],
+    [
+      1,
+      642844624,
+      512,
+      6066967552
+    ],
+    [
+      1,
+      660675024,
+      512,
+      6066968064
+    ],
+    [
+      1,
+      806440400,
+      8388608,
+      6066968576
+    ],
+    [
+      1,
+      796999120,
+      1048576,
+      6075357184
+    ],
+    [
+      1,
+      814829520,
+      1048576,
+      6076405760
+    ],
+    [
+      1,
+      806436304,
+      4096,
+      6077454336
+    ],
+    [
+      1,
+      796998608,
+      512,
+      6077458432
+    ],
+    [
+      1,
+      814829008,
+      512,
+      6077458944
+    ],
+    [
+      1,
+      960594384,
+      8388608,
+      6077459456
+    ],
+    [
+      1,
+      951153104,
+      1048576,
+      6085848064
+    ],
+    [
+      1,
+      968983504,
+      1048576,
+      6086896640
+    ],
+    [
+      1,
+      960590288,
+      4096,
+      6087945216
+    ],
+    [
+      1,
+      951152592,
+      512,
+      6087949312
+    ],
+    [
+      1,
+      968982992,
+      512,
+      6087949824
+    ],
+    [
+      1,
+      1114748368,
+      8388608,
+      6087950336
+    ],
+    [
+      1,
+      1105307088,
+      1048576,
+      6096338944
+    ],
+    [
+      1,
+      1123137488,
+      1048576,
+      6097387520
+    ],
+    [
+      1,
+      1114744272,
+      4096,
+      6098436096
+    ],
+    [
+      1,
+      1105306576,
+      512,
+      6098440192
+    ],
+    [
+      1,
+      1123136976,
+      512,
+      6098440704
+    ],
+    [
+      1,
+      1268902352,
+      8388608,
+      6098441216
+    ],
+    [
+      1,
+      1259461072,
+      1048576,
+      6106829824
+    ],
+    [
+      1,
+      1277291472,
+      1048576,
+      6107878400
+    ],
+    [
+      1,
+      1268898256,
+      4096,
+      6108926976
+    ],
+    [
+      1,
+      1259460560,
+      512,
+      6108931072
+    ],
+    [
+      1,
+      1277290960,
+      512,
+      6108931584
+    ],
+    [
+      1,
+      1423056336,
+      8388608,
+      6108932096
+    ],
+    [
+      1,
+      1413615056,
+      1048576,
+      6117320704
+    ],
+    [
+      1,
+      1431445456,
+      1048576,
+      6118369280
+    ],
+    [
+      1,
+      1423052240,
+      4096,
+      6119417856
+    ],
+    [
+      1,
+      1413614544,
+      512,
+      6119421952
+    ],
+    [
+      1,
+      1431444944,
+      512,
+      6119422464
+    ],
+    [
+      1,
+      1577210320,
+      8388608,
+      6119422976
+    ],
+    [
+      1,
+      1567769040,
+      1048576,
+      6127811584
+    ],
+    [
+      1,
+      1585599440,
+      1048576,
+      6128860160
+    ],
+    [
+      1,
+      1577206224,
+      4096,
+      6129908736
+    ],
+    [
+      1,
+      1567768528,
+      512,
+      6129912832
+    ],
+    [
+      1,
+      1585598928,
+      512,
+      6129913344
+    ],
+    [
+      1,
+      1731364304,
+      8388608,
+      6129913856
+    ],
+    [
+      1,
+      1721923024,
+      1048576,
+      6138302464
+    ],
+    [
+      1,
+      1739753424,
+      1048576,
+      6139351040
+    ],
+    [
+      1,
+      1731360208,
+      4096,
+      6140399616
+    ],
+    [
+      1,
+      1721922512,
+      512,
+      6140403712
+    ],
+    [
+      1,
+      1739752912,
+      512,
+      6140404224
+    ],
+    [
+      1,
+      1885518288,
+      8388608,
+      6140404736
+    ],
+    [
+      1,
+      1876077008,
+      1048576,
+      6148793344
+    ],
+    [
+      1,
+      1893907408,
+      1048576,
+      6149841920
+    ],
+    [
+      1,
+      1885514192,
+      4096,
+      6150890496
+    ],
+    [
+      1,
+      1876076496,
+      512,
+      6150894592
+    ],
+    [
+      1,
+      1893906896,
+      512,
+      6150895104
+    ],
+    [
+      1,
+      2039672272,
+      8388608,
+      6150895616
+    ],
+    [
+      1,
+      2030230992,
+      1048576,
+      6159284224
+    ],
+    [
+      1,
+      2048061392,
+      1048576,
+      6160332800
+    ],
+    [
+      1,
+      2039668176,
+      4096,
+      6161381376
+    ],
+    [
+      1,
+      2030230480,
+      512,
+      6161385472
+    ],
+    [
+      1,
+      2048060880,
+      512,
+      6161385984
+    ],
+    [
+      1,
+      2193826256,
+      8388608,
+      6161386496
+    ],
+    [
+      1,
+      2184384976,
+      1048576,
+      6169775104
+    ],
+    [
+      1,
+      2202215376,
+      1048576,
+      6170823680
+    ],
+    [
+      1,
+      2193822160,
+      4096,
+      6171872256
+    ],
+    [
+      1,
+      2184384464,
+      512,
+      6171876352
+    ],
+    [
+      1,
+      2202214864,
+      512,
+      6171876864
+    ]
+  ],
+  "mapping": {
+    "model.embed_tokens.weight": 0,
+    "model.layers.0.input_layernorm.weight": 622329856,
+    "model.layers.0.mlp.down_proj.weight": 622333952,
+    "model.layers.0.mlp.gate_proj.weight": 667422720,
+    "model.layers.0.mlp.up_proj.weight": 712511488,
+    "model.layers.0.post_attention_layernorm.weight": 757600256,
+    "model.layers.0.self_attn.o_proj.weight": 757604352,
+    "model.layers.1.input_layernorm.weight": 765992960,
+    "model.layers.1.mlp.down_proj.weight": 765997056,
+    "model.layers.1.mlp.gate_proj.weight": 811085824,
+    "model.layers.1.mlp.up_proj.weight": 856174592,
+    "model.layers.1.post_attention_layernorm.weight": 901263360,
+    "model.layers.1.self_attn.o_proj.weight": 901267456,
+    "model.layers.10.input_layernorm.weight": 909656064,
+    "model.layers.10.mlp.down_proj.weight": 909660160,
+    "model.layers.10.mlp.gate_proj.weight": 954748928,
+    "model.layers.10.mlp.up_proj.weight": 999837696,
+    "model.layers.10.post_attention_layernorm.weight": 1044926464,
+    "model.layers.10.self_attn.o_proj.weight": 1044930560,
+    "model.layers.11.input_layernorm.weight": 1053319168,
+    "model.layers.11.mlp.down_proj.weight": 1053323264,
+    "model.layers.11.mlp.gate_proj.weight": 1098412032,
+    "model.layers.11.mlp.up_proj.weight": 1143500800,
+    "model.layers.11.post_attention_layernorm.weight": 1188589568,
+    "model.layers.11.self_attn.o_proj.weight": 1188593664,
+    "model.layers.12.input_layernorm.weight": 1196982272,
+    "model.layers.12.mlp.down_proj.weight": 1196986368,
+    "model.layers.12.mlp.gate_proj.weight": 1242075136,
+    "model.layers.12.mlp.up_proj.weight": 1287163904,
+    "model.layers.12.post_attention_layernorm.weight": 1332252672,
+    "model.layers.12.self_attn.o_proj.weight": 1332256768,
+    "model.layers.13.input_layernorm.weight": 1340645376,
+    "model.layers.13.mlp.down_proj.weight": 1340649472,
+    "model.layers.13.mlp.gate_proj.weight": 1385738240,
+    "model.layers.13.mlp.up_proj.weight": 1430827008,
+    "model.layers.13.post_attention_layernorm.weight": 1475915776,
+    "model.layers.13.self_attn.o_proj.weight": 1475919872,
+    "model.layers.14.input_layernorm.weight": 1484308480,
+    "model.layers.14.mlp.down_proj.weight": 1484312576,
+    "model.layers.14.mlp.gate_proj.weight": 1529401344,
+    "model.layers.14.mlp.up_proj.weight": 1574490112,
+    "model.layers.14.post_attention_layernorm.weight": 1619578880,
+    "model.layers.14.self_attn.o_proj.weight": 1619582976,
+    "model.layers.15.input_layernorm.weight": 1627971584,
+    "model.layers.15.mlp.down_proj.weight": 1627975680,
+    "model.layers.15.mlp.gate_proj.weight": 1673064448,
+    "model.layers.15.mlp.up_proj.weight": 1718153216,
+    "model.layers.15.post_attention_layernorm.weight": 1763241984,
+    "model.layers.15.self_attn.o_proj.weight": 1763246080,
+    "model.layers.16.input_layernorm.weight": 1771634688,
+    "model.layers.16.mlp.down_proj.weight": 1771638784,
+    "model.layers.16.mlp.gate_proj.weight": 1816727552,
+    "model.layers.16.mlp.up_proj.weight": 1861816320,
+    "model.layers.16.post_attention_layernorm.weight": 1906905088,
+    "model.layers.16.self_attn.o_proj.weight": 1906909184,
+    "model.layers.17.input_layernorm.weight": 1915297792,
+    "model.layers.17.mlp.down_proj.weight": 1915301888,
+    "model.layers.17.mlp.gate_proj.weight": 1960390656,
+    "model.layers.17.mlp.up_proj.weight": 2005479424,
+    "model.layers.17.post_attention_layernorm.weight": 2050568192,
+    "model.layers.17.self_attn.o_proj.weight": 2050572288,
+    "model.layers.18.input_layernorm.weight": 2058960896,
+    "model.layers.18.mlp.down_proj.weight": 2058964992,
+    "model.layers.18.mlp.gate_proj.weight": 2104053760,
+    "model.layers.18.mlp.up_proj.weight": 2149142528,
+    "model.layers.18.post_attention_layernorm.weight": 2194231296,
+    "model.layers.18.self_attn.o_proj.weight": 2194235392,
+    "model.layers.19.input_layernorm.weight": 2202624000,
+    "model.layers.19.mlp.down_proj.weight": 2202628096,
+    "model.layers.19.mlp.gate_proj.weight": 2247716864,
+    "model.layers.19.mlp.up_proj.weight": 2292805632,
+    "model.layers.19.post_attention_layernorm.weight": 2337894400,
+    "model.layers.19.self_attn.o_proj.weight": 2337898496,
+    "model.layers.2.input_layernorm.weight": 2346287104,
+    "model.layers.2.mlp.down_proj.weight": 2346291200,
+    "model.layers.2.mlp.gate_proj.weight": 2391379968,
+    "model.layers.2.mlp.up_proj.weight": 2436468736,
+    "model.layers.2.post_attention_layernorm.weight": 2481557504,
+    "model.layers.2.self_attn.o_proj.weight": 2481561600,
+    "model.layers.20.input_layernorm.weight": 2489950208,
+    "model.layers.20.mlp.down_proj.weight": 2489954304,
+    "model.layers.20.mlp.gate_proj.weight": 2535043072,
+    "model.layers.20.mlp.up_proj.weight": 2580131840,
+    "model.layers.20.post_attention_layernorm.weight": 2625220608,
+    "model.layers.20.self_attn.o_proj.weight": 2625224704,
+    "model.layers.21.input_layernorm.weight": 2633613312,
+    "model.layers.21.mlp.gate_proj.weight": 2633617408,
+    "model.layers.21.mlp.up_proj.weight": 2678706176,
+    "model.layers.21.post_attention_layernorm.weight": 2723794944,
+    "model.layers.21.self_attn.o_proj.weight": 2723799040,
+    "model.layers.3.input_layernorm.weight": 2732187648,
+    "model.layers.3.mlp.down_proj.weight": 2732191744,
+    "model.layers.3.mlp.gate_proj.weight": 2777280512,
+    "model.layers.3.mlp.up_proj.weight": 2822369280,
+    "model.layers.3.post_attention_layernorm.weight": 2867458048,
+    "model.layers.3.self_attn.o_proj.weight": 2867462144,
+    "model.layers.4.input_layernorm.weight": 2875850752,
+    "model.layers.4.mlp.down_proj.weight": 2875854848,
+    "model.layers.4.mlp.gate_proj.weight": 2920943616,
+    "model.layers.4.mlp.up_proj.weight": 2966032384,
+    "model.layers.4.post_attention_layernorm.weight": 3011121152,
+    "model.layers.4.self_attn.o_proj.weight": 3011125248,
+    "model.layers.5.input_layernorm.weight": 3019513856,
+    "model.layers.5.mlp.down_proj.weight": 3019517952,
+    "model.layers.5.mlp.gate_proj.weight": 3064606720,
+    "model.layers.5.mlp.up_proj.weight": 3109695488,
+    "model.layers.5.post_attention_layernorm.weight": 3154784256,
+    "model.layers.5.self_attn.o_proj.weight": 3154788352,
+    "model.layers.6.input_layernorm.weight": 3163176960,
+    "model.layers.6.mlp.down_proj.weight": 3163181056,
+    "model.layers.6.mlp.gate_proj.weight": 3208269824,
+    "model.layers.6.mlp.up_proj.weight": 3253358592,
+    "model.layers.6.post_attention_layernorm.weight": 3298447360,
+    "model.layers.6.self_attn.o_proj.weight": 3298451456,
+    "model.layers.7.input_layernorm.weight": 3306840064,
+    "model.layers.7.mlp.down_proj.weight": 3306844160,
+    "model.layers.7.mlp.gate_proj.weight": 3351932928,
+    "model.layers.7.mlp.up_proj.weight": 3397021696,
+    "model.layers.7.post_attention_layernorm.weight": 3442110464,
+    "model.layers.7.self_attn.o_proj.weight": 3442114560,
+    "model.layers.8.input_layernorm.weight": 3450503168,
+    "model.layers.8.mlp.down_proj.weight": 3450507264,
+    "model.layers.8.mlp.gate_proj.weight": 3495596032,
+    "model.layers.8.mlp.up_proj.weight": 3540684800,
+    "model.layers.8.post_attention_layernorm.weight": 3585773568,
+    "model.layers.8.self_attn.o_proj.weight": 3585777664,
+    "model.layers.9.input_layernorm.weight": 3594166272,
+    "model.layers.9.mlp.down_proj.weight": 3594170368,
+    "model.layers.9.mlp.gate_proj.weight": 3639259136,
+    "model.layers.9.mlp.up_proj.weight": 3684347904,
+    "model.layers.9.post_attention_layernorm.weight": 3729436672,
+    "model.layers.9.self_attn.o_proj.weight": 3729440768,
+    "model.layers.21.mlp.down_proj.weight": 3737829376,
+    "model.layers.22.input_layernorm.weight": 3782918144,
+    "model.layers.22.mlp.down_proj.weight": 3782922240,
+    "model.layers.22.mlp.gate_proj.weight": 3828011008,
+    "model.layers.22.mlp.up_proj.weight": 3873099776,
+    "model.layers.22.post_attention_layernorm.weight": 3918188544,
+    "model.layers.22.self_attn.o_proj.weight": 3918192640,
+    "model.layers.23.input_layernorm.weight": 3926581248,
+    "model.layers.23.mlp.down_proj.weight": 3926585344,
+    "model.layers.23.mlp.gate_proj.weight": 3971674112,
+    "model.layers.23.mlp.up_proj.weight": 4016762880,
+    "model.layers.23.post_attention_layernorm.weight": 4061851648,
+    "model.layers.23.self_attn.o_proj.weight": 4061855744,
+    "model.layers.24.input_layernorm.weight": 4070244352,
+    "model.layers.24.mlp.down_proj.weight": 4070248448,
+    "model.layers.24.mlp.gate_proj.weight": 4115337216,
+    "model.layers.24.mlp.up_proj.weight": 4160425984,
+    "model.layers.24.post_attention_layernorm.weight": 4205514752,
+    "model.layers.24.self_attn.o_proj.weight": 4205518848,
+    "model.layers.25.input_layernorm.weight": 4213907456,
+    "model.layers.25.mlp.down_proj.weight": 4213911552,
+    "model.layers.25.mlp.gate_proj.weight": 4259000320,
+    "model.layers.25.mlp.up_proj.weight": 4304089088,
+    "model.layers.25.post_attention_layernorm.weight": 4349177856,
+    "model.layers.25.self_attn.o_proj.weight": 4349181952,
+    "model.layers.26.input_layernorm.weight": 4357570560,
+    "model.layers.26.mlp.down_proj.weight": 4357574656,
+    "model.layers.26.mlp.gate_proj.weight": 4402663424,
+    "model.layers.26.mlp.up_proj.weight": 4447752192,
+    "model.layers.26.post_attention_layernorm.weight": 4492840960,
+    "model.layers.26.self_attn.o_proj.weight": 4492845056,
+    "model.layers.27.input_layernorm.weight": 4501233664,
+    "model.layers.27.mlp.down_proj.weight": 4501237760,
+    "model.layers.27.mlp.gate_proj.weight": 4546326528,
+    "model.layers.27.mlp.up_proj.weight": 4591415296,
+    "model.layers.27.post_attention_layernorm.weight": 4636504064,
+    "model.layers.27.self_attn.o_proj.weight": 4636508160,
+    "model.layers.28.input_layernorm.weight": 4644896768,
+    "model.layers.28.mlp.down_proj.weight": 4644900864,
+    "model.layers.28.mlp.gate_proj.weight": 4689989632,
+    "model.layers.28.mlp.up_proj.weight": 4735078400,
+    "model.layers.28.post_attention_layernorm.weight": 4780167168,
+    "model.layers.28.self_attn.o_proj.weight": 4780171264,
+    "model.layers.29.input_layernorm.weight": 4788559872,
+    "model.layers.29.mlp.down_proj.weight": 4788563968,
+    "model.layers.29.mlp.gate_proj.weight": 4833652736,
+    "model.layers.29.mlp.up_proj.weight": 4878741504,
+    "model.layers.29.post_attention_layernorm.weight": 4923830272,
+    "model.layers.29.self_attn.o_proj.weight": 4923834368,
+    "model.layers.30.input_layernorm.weight": 4932222976,
+    "model.layers.30.mlp.down_proj.weight": 4932227072,
+    "model.layers.30.mlp.gate_proj.weight": 4977315840,
+    "model.layers.30.mlp.up_proj.weight": 5022404608,
+    "model.layers.30.post_attention_layernorm.weight": 5067493376,
+    "model.layers.30.self_attn.o_proj.weight": 5067497472,
+    "model.layers.31.input_layernorm.weight": 5075886080,
+    "model.layers.31.mlp.down_proj.weight": 5075890176,
+    "model.layers.31.mlp.gate_proj.weight": 5120978944,
+    "model.layers.31.mlp.up_proj.weight": 5166067712,
+    "model.layers.31.post_attention_layernorm.weight": 5211156480,
+    "model.layers.31.self_attn.o_proj.weight": 5211160576,
+    "model.layers.32.input_layernorm.weight": 5219549184,
+    "model.layers.32.mlp.down_proj.weight": 5219553280,
+    "model.layers.32.mlp.gate_proj.weight": 5264642048,
+    "model.layers.32.mlp.up_proj.weight": 5309730816,
+    "model.layers.32.post_attention_layernorm.weight": 5354819584,
+    "model.layers.32.self_attn.o_proj.weight": 5354823680,
+    "model.layers.33.input_layernorm.weight": 5363212288,
+    "model.layers.33.mlp.down_proj.weight": 5363216384,
+    "model.layers.33.mlp.gate_proj.weight": 5408305152,
+    "model.layers.33.mlp.up_proj.weight": 5453393920,
+    "model.layers.33.post_attention_layernorm.weight": 5498482688,
+    "model.layers.33.self_attn.o_proj.weight": 5498486784,
+    "model.layers.34.input_layernorm.weight": 5506875392,
+    "model.layers.34.mlp.down_proj.weight": 5506879488,
+    "model.layers.34.mlp.gate_proj.weight": 5551968256,
+    "model.layers.34.mlp.up_proj.weight": 5597057024,
+    "model.layers.34.post_attention_layernorm.weight": 5642145792,
+    "model.layers.34.self_attn.o_proj.weight": 5642149888,
+    "model.layers.35.input_layernorm.weight": 5650538496,
+    "model.layers.35.mlp.down_proj.weight": 5650542592,
+    "model.layers.35.mlp.gate_proj.weight": 5695631360,
+    "model.layers.35.mlp.up_proj.weight": 5740720128,
+    "model.layers.35.post_attention_layernorm.weight": 5785808896,
+    "model.layers.35.self_attn.o_proj.weight": 5785812992,
+    "model.norm.weight": 5794201600,
+    "model.layers.0.self_attn.q_proj.weight": 5794205696,
+    "model.layers.0.self_attn.k_proj.weight": 5802594304,
+    "model.layers.0.self_attn.v_proj.weight": 5803642880,
+    "model.layers.0.self_attn.q_proj.bias": 5804691456,
+    "model.layers.0.self_attn.k_proj.bias": 5804695552,
+    "model.layers.0.self_attn.v_proj.bias": 5804696064,
+    "model.layers.1.self_attn.q_proj.weight": 5804696576,
+    "model.layers.1.self_attn.k_proj.weight": 5813085184,
+    "model.layers.1.self_attn.v_proj.weight": 5814133760,
+    "model.layers.1.self_attn.q_proj.bias": 5815182336,
+    "model.layers.1.self_attn.k_proj.bias": 5815186432,
+    "model.layers.1.self_attn.v_proj.bias": 5815186944,
+    "model.layers.2.self_attn.q_proj.weight": 5815187456,
+    "model.layers.2.self_attn.k_proj.weight": 5823576064,
+    "model.layers.2.self_attn.v_proj.weight": 5824624640,
+    "model.layers.2.self_attn.q_proj.bias": 5825673216,
+    "model.layers.2.self_attn.k_proj.bias": 5825677312,
+    "model.layers.2.self_attn.v_proj.bias": 5825677824,
+    "model.layers.3.self_attn.q_proj.weight": 5825678336,
+    "model.layers.3.self_attn.k_proj.weight": 5834066944,
+    "model.layers.3.self_attn.v_proj.weight": 5835115520,
+    "model.layers.3.self_attn.q_proj.bias": 5836164096,
+    "model.layers.3.self_attn.k_proj.bias": 5836168192,
+    "model.layers.3.self_attn.v_proj.bias": 5836168704,
+    "model.layers.4.self_attn.q_proj.weight": 5836169216,
+    "model.layers.4.self_attn.k_proj.weight": 5844557824,
+    "model.layers.4.self_attn.v_proj.weight": 5845606400,
+    "model.layers.4.self_attn.q_proj.bias": 5846654976,
+    "model.layers.4.self_attn.k_proj.bias": 5846659072,
+    "model.layers.4.self_attn.v_proj.bias": 5846659584,
+    "model.layers.5.self_attn.q_proj.weight": 5846660096,
+    "model.layers.5.self_attn.k_proj.weight": 5855048704,
+    "model.layers.5.self_attn.v_proj.weight": 5856097280,
+    "model.layers.5.self_attn.q_proj.bias": 5857145856,
+    "model.layers.5.self_attn.k_proj.bias": 5857149952,
+    "model.layers.5.self_attn.v_proj.bias": 5857150464,
+    "model.layers.6.self_attn.q_proj.weight": 5857150976,
+    "model.layers.6.self_attn.k_proj.weight": 5865539584,
+    "model.layers.6.self_attn.v_proj.weight": 5866588160,
+    "model.layers.6.self_attn.q_proj.bias": 5867636736,
+    "model.layers.6.self_attn.k_proj.bias": 5867640832,
+    "model.layers.6.self_attn.v_proj.bias": 5867641344,
+    "model.layers.7.self_attn.q_proj.weight": 5867641856,
+    "model.layers.7.self_attn.k_proj.weight": 5876030464,
+    "model.layers.7.self_attn.v_proj.weight": 5877079040,
+    "model.layers.7.self_attn.q_proj.bias": 5878127616,
+    "model.layers.7.self_attn.k_proj.bias": 5878131712,
+    "model.layers.7.self_attn.v_proj.bias": 5878132224,
+    "model.layers.8.self_attn.q_proj.weight": 5878132736,
+    "model.layers.8.self_attn.k_proj.weight": 5886521344,
+    "model.layers.8.self_attn.v_proj.weight": 5887569920,
+    "model.layers.8.self_attn.q_proj.bias": 5888618496,
+    "model.layers.8.self_attn.k_proj.bias": 5888622592,
+    "model.layers.8.self_attn.v_proj.bias": 5888623104,
+    "model.layers.9.self_attn.q_proj.weight": 5888623616,
+    "model.layers.9.self_attn.k_proj.weight": 5897012224,
+    "model.layers.9.self_attn.v_proj.weight": 5898060800,
+    "model.layers.9.self_attn.q_proj.bias": 5899109376,
+    "model.layers.9.self_attn.k_proj.bias": 5899113472,
+    "model.layers.9.self_attn.v_proj.bias": 5899113984,
+    "model.layers.10.self_attn.q_proj.weight": 5899114496,
+    "model.layers.10.self_attn.k_proj.weight": 5907503104,
+    "model.layers.10.self_attn.v_proj.weight": 5908551680,
+    "model.layers.10.self_attn.q_proj.bias": 5909600256,
+    "model.layers.10.self_attn.k_proj.bias": 5909604352,
+    "model.layers.10.self_attn.v_proj.bias": 5909604864,
+    "model.layers.11.self_attn.q_proj.weight": 5909605376,
+    "model.layers.11.self_attn.k_proj.weight": 5917993984,
+    "model.layers.11.self_attn.v_proj.weight": 5919042560,
+    "model.layers.11.self_attn.q_proj.bias": 5920091136,
+    "model.layers.11.self_attn.k_proj.bias": 5920095232,
+    "model.layers.11.self_attn.v_proj.bias": 5920095744,
+    "model.layers.12.self_attn.q_proj.weight": 5920096256,
+    "model.layers.12.self_attn.k_proj.weight": 5928484864,
+    "model.layers.12.self_attn.v_proj.weight": 5929533440,
+    "model.layers.12.self_attn.q_proj.bias": 5930582016,
+    "model.layers.12.self_attn.k_proj.bias": 5930586112,
+    "model.layers.12.self_attn.v_proj.bias": 5930586624,
+    "model.layers.13.self_attn.q_proj.weight": 5930587136,
+    "model.layers.13.self_attn.k_proj.weight": 5938975744,
+    "model.layers.13.self_attn.v_proj.weight": 5940024320,
+    "model.layers.13.self_attn.q_proj.bias": 5941072896,
+    "model.layers.13.self_attn.k_proj.bias": 5941076992,
+    "model.layers.13.self_attn.v_proj.bias": 5941077504,
+    "model.layers.14.self_attn.q_proj.weight": 5941078016,
+    "model.layers.14.self_attn.k_proj.weight": 5949466624,
+    "model.layers.14.self_attn.v_proj.weight": 5950515200,
+    "model.layers.14.self_attn.q_proj.bias": 5951563776,
+    "model.layers.14.self_attn.k_proj.bias": 5951567872,
+    "model.layers.14.self_attn.v_proj.bias": 5951568384,
+    "model.layers.15.self_attn.q_proj.weight": 5951568896,
+    "model.layers.15.self_attn.k_proj.weight": 5959957504,
+    "model.layers.15.self_attn.v_proj.weight": 5961006080,
+    "model.layers.15.self_attn.q_proj.bias": 5962054656,
+    "model.layers.15.self_attn.k_proj.bias": 5962058752,
+    "model.layers.15.self_attn.v_proj.bias": 5962059264,
+    "model.layers.16.self_attn.q_proj.weight": 5962059776,
+    "model.layers.16.self_attn.k_proj.weight": 5970448384,
+    "model.layers.16.self_attn.v_proj.weight": 5971496960,
+    "model.layers.16.self_attn.q_proj.bias": 5972545536,
+    "model.layers.16.self_attn.k_proj.bias": 5972549632,
+    "model.layers.16.self_attn.v_proj.bias": 5972550144,
+    "model.layers.17.self_attn.q_proj.weight": 5972550656,
+    "model.layers.17.self_attn.k_proj.weight": 5980939264,
+    "model.layers.17.self_attn.v_proj.weight": 5981987840,
+    "model.layers.17.self_attn.q_proj.bias": 5983036416,
+    "model.layers.17.self_attn.k_proj.bias": 5983040512,
+    "model.layers.17.self_attn.v_proj.bias": 5983041024,
+    "model.layers.18.self_attn.q_proj.weight": 5983041536,
+    "model.layers.18.self_attn.k_proj.weight": 5991430144,
+    "model.layers.18.self_attn.v_proj.weight": 5992478720,
+    "model.layers.18.self_attn.q_proj.bias": 5993527296,
+    "model.layers.18.self_attn.k_proj.bias": 5993531392,
+    "model.layers.18.self_attn.v_proj.bias": 5993531904,
+    "model.layers.19.self_attn.q_proj.weight": 5993532416,
+    "model.layers.19.self_attn.k_proj.weight": 6001921024,
+    "model.layers.19.self_attn.v_proj.weight": 6002969600,
+    "model.layers.19.self_attn.q_proj.bias": 6004018176,
+    "model.layers.19.self_attn.k_proj.bias": 6004022272,
+    "model.layers.19.self_attn.v_proj.bias": 6004022784,
+    "model.layers.20.self_attn.q_proj.weight": 6004023296,
+    "model.layers.20.self_attn.k_proj.weight": 6012411904,
+    "model.layers.20.self_attn.v_proj.weight": 6013460480,
+    "model.layers.20.self_attn.q_proj.bias": 6014509056,
+    "model.layers.20.self_attn.k_proj.bias": 6014513152,
+    "model.layers.20.self_attn.v_proj.bias": 6014513664,
+    "model.layers.21.self_attn.q_proj.weight": 6014514176,
+    "model.layers.21.self_attn.k_proj.weight": 6022902784,
+    "model.layers.21.self_attn.v_proj.weight": 6023951360,
+    "model.layers.21.self_attn.q_proj.bias": 6024999936,
+    "model.layers.21.self_attn.k_proj.bias": 6025004032,
+    "model.layers.21.self_attn.v_proj.bias": 6025004544,
+    "model.layers.22.self_attn.q_proj.weight": 6025005056,
+    "model.layers.22.self_attn.k_proj.weight": 6033393664,
+    "model.layers.22.self_attn.v_proj.weight": 6034442240,
+    "model.layers.22.self_attn.q_proj.bias": 6035490816,
+    "model.layers.22.self_attn.k_proj.bias": 6035494912,
+    "model.layers.22.self_attn.v_proj.bias": 6035495424,
+    "model.layers.23.self_attn.q_proj.weight": 6035495936,
+    "model.layers.23.self_attn.k_proj.weight": 6043884544,
+    "model.layers.23.self_attn.v_proj.weight": 6044933120,
+    "model.layers.23.self_attn.q_proj.bias": 6045981696,
+    "model.layers.23.self_attn.k_proj.bias": 6045985792,
+    "model.layers.23.self_attn.v_proj.bias": 6045986304,
+    "model.layers.24.self_attn.q_proj.weight": 6045986816,
+    "model.layers.24.self_attn.k_proj.weight": 6054375424,
+    "model.layers.24.self_attn.v_proj.weight": 6055424000,
+    "model.layers.24.self_attn.q_proj.bias": 6056472576,
+    "model.layers.24.self_attn.k_proj.bias": 6056476672,
+    "model.layers.24.self_attn.v_proj.bias": 6056477184,
+    "model.layers.25.self_attn.q_proj.weight": 6056477696,
+    "model.layers.25.self_attn.k_proj.weight": 6064866304,
+    "model.layers.25.self_attn.v_proj.weight": 6065914880,
+    "model.layers.25.self_attn.q_proj.bias": 6066963456,
+    "model.layers.25.self_attn.k_proj.bias": 6066967552,
+    "model.layers.25.self_attn.v_proj.bias": 6066968064,
+    "model.layers.26.self_attn.q_proj.weight": 6066968576,
+    "model.layers.26.self_attn.k_proj.weight": 6075357184,
+    "model.layers.26.self_attn.v_proj.weight": 6076405760,
+    "model.layers.26.self_attn.q_proj.bias": 6077454336,
+    "model.layers.26.self_attn.k_proj.bias": 6077458432,
+    "model.layers.26.self_attn.v_proj.bias": 6077458944,
+    "model.layers.27.self_attn.q_proj.weight": 6077459456,
+    "model.layers.27.self_attn.k_proj.weight": 6085848064,
+    "model.layers.27.self_attn.v_proj.weight": 6086896640,
+    "model.layers.27.self_attn.q_proj.bias": 6087945216,
+    "model.layers.27.self_attn.k_proj.bias": 6087949312,
+    "model.layers.27.self_attn.v_proj.bias": 6087949824,
+    "model.layers.28.self_attn.q_proj.weight": 6087950336,
+    "model.layers.28.self_attn.k_proj.weight": 6096338944,
+    "model.layers.28.self_attn.v_proj.weight": 6097387520,
+    "model.layers.28.self_attn.q_proj.bias": 6098436096,
+    "model.layers.28.self_attn.k_proj.bias": 6098440192,
+    "model.layers.28.self_attn.v_proj.bias": 6098440704,
+    "model.layers.29.self_attn.q_proj.weight": 6098441216,
+    "model.layers.29.self_attn.k_proj.weight": 6106829824,
+    "model.layers.29.self_attn.v_proj.weight": 6107878400,
+    "model.layers.29.self_attn.q_proj.bias": 6108926976,
+    "model.layers.29.self_attn.k_proj.bias": 6108931072,
+    "model.layers.29.self_attn.v_proj.bias": 6108931584,
+    "model.layers.30.self_attn.q_proj.weight": 6108932096,
+    "model.layers.30.self_attn.k_proj.weight": 6117320704,
+    "model.layers.30.self_attn.v_proj.weight": 6118369280,
+    "model.layers.30.self_attn.q_proj.bias": 6119417856,
+    "model.layers.30.self_attn.k_proj.bias": 6119421952,
+    "model.layers.30.self_attn.v_proj.bias": 6119422464,
+    "model.layers.31.self_attn.q_proj.weight": 6119422976,
+    "model.layers.31.self_attn.k_proj.weight": 6127811584,
+    "model.layers.31.self_attn.v_proj.weight": 6128860160,
+    "model.layers.31.self_attn.q_proj.bias": 6129908736,
+    "model.layers.31.self_attn.k_proj.bias": 6129912832,
+    "model.layers.31.self_attn.v_proj.bias": 6129913344,
+    "model.layers.32.self_attn.q_proj.weight": 6129913856,
+    "model.layers.32.self_attn.k_proj.weight": 6138302464,
+    "model.layers.32.self_attn.v_proj.weight": 6139351040,
+    "model.layers.32.self_attn.q_proj.bias": 6140399616,
+    "model.layers.32.self_attn.k_proj.bias": 6140403712,
+    "model.layers.32.self_attn.v_proj.bias": 6140404224,
+    "model.layers.33.self_attn.q_proj.weight": 6140404736,
+    "model.layers.33.self_attn.k_proj.weight": 6148793344,
+    "model.layers.33.self_attn.v_proj.weight": 6149841920,
+    "model.layers.33.self_attn.q_proj.bias": 6150890496,
+    "model.layers.33.self_attn.k_proj.bias": 6150894592,
+    "model.layers.33.self_attn.v_proj.bias": 6150895104,
+    "model.layers.34.self_attn.q_proj.weight": 6150895616,
+    "model.layers.34.self_attn.k_proj.weight": 6159284224,
+    "model.layers.34.self_attn.v_proj.weight": 6160332800,
+    "model.layers.34.self_attn.q_proj.bias": 6161381376,
+    "model.layers.34.self_attn.k_proj.bias": 6161385472,
+    "model.layers.34.self_attn.v_proj.bias": 6161385984,
+    "model.layers.35.self_attn.q_proj.weight": 6161386496,
+    "model.layers.35.self_attn.k_proj.weight": 6169775104,
+    "model.layers.35.self_attn.v_proj.weight": 6170823680,
+    "model.layers.35.self_attn.q_proj.bias": 6171872256,
+    "model.layers.35.self_attn.k_proj.bias": 6171876352,
+    "model.layers.35.self_attn.v_proj.bias": 6171876864
+  },
+  "shard_sizes": [
+    3968658944,
+    2203268048
+  ],
+  "ptx_specializations": {
+    "gqa754": {
+      "old_sha256": "40a27452ccfedaa7cd8fbd801f290e7a529d9a5bd59f70f104b3858fdc5ddffd",
+      "new_sha256": "9854b66b1b6143e02ce04bed134d756ecc47a2300132a1eaad831bd3b44deeae"
+    },
+    "score766": {
+      "old_sha256": "b6daf1dc6303e8eb4dd253a1d1f7eae2e8e044514c905ab2ee171b52b0b63191",
+      "new_sha256": "368d0a9bf7f8ec76a2f2cdcc090a5e78d3cffa58906fffb629721114d454e78a"
+    },
+    "ctx766": {
+      "old_sha256": "d6208214632f47666e52929e7c4bc830761268d411c117c093af249a0e56de92",
+      "new_sha256": "a7066faf985d427199474dfb14c9b6f51fbb141032c61fbf15a4027ef362cbfa"
+    },
+    "split775": {
+      "old_sha256": "cb57d2ee7eec9296b0bcbfbd90bdec23319272eca8a68e8e6d1422082920ec42",
+      "new_sha256": "aaf4ba702039fc10d0daed58e1c22366dd3ae4d92d46d2e0789e510683f4bcef"
+    },
+    "append760": {
+      "old_sha256": "38ee89debec652bde200cbdf40df5ec33f3c0bdf436eb4af9243a3d92ff5923e",
+      "new_sha256": "56e92c65c0a840fe1eef4f0cae52e9072bc6da800fe828c0a2ddfe9e67cb4f7d"
+    },
+    "score777": {
+      "old_sha256": "538970fe59fb1e4ebcb00081d529bd8429f4d5f5c6870d41f6badcde6881faa5",
+      "new_sha256": "5ec27650d2c8b95d068b598ce5e260cff15ec29b74825e0b35f0eb58fdef9426"
+    },
+    "ctx777": {
+      "old_sha256": "cdb0aaba55b7f7e5f9168435b2eca2a431b94aef76477109564dc8f95dad1e68",
+      "new_sha256": "be997bd1d840f391f59d288c33f45a025fbe0a0558b4128ad1deb2149422eeb8"
+    },
+    "qkscore781": {
+      "old_sha256": "dfba5e968d382ebeb41fff65abcc3e33e461e51b0da18cec7caa0fd538e90053",
+      "new_sha256": "1cc7129c6b3c63e060d6d079684efb5b0e7e29f04f8429a43a53c7a29b8fc68d"
+    },
+    "soft782": {
+      "old_sha256": "ead2fdef8183803a9ecffe852bc397b7222e1f6017c743f7ae3281dc796e03ef",
+      "new_sha256": "a3a958103960683c72959f216ee363430a8e2c74901821d09f510ef4df1fa2a4"
+    },
+    "context782": {
+      "old_sha256": "75a4ffd17a6bbdf4bcc1443628b45a2cb9688be2c4d217773e36d3e90b5d40f3",
+      "new_sha256": "845c3f1b843beaa5bda44cd2a3e569aea5c2c0a969503e44f71b0cf9485bb147"
+    },
+    "pv783": {
+      "old_sha256": "c489a94f500849e01c259592a52b9041fde4323fdc316a526fa6b2fcca2fb164",
+      "new_sha256": "ae4450858cf287438dd5d9d5e1f371d597ac187e04241682d8d70deba92ac18b"
+    },
+    "splitprob783": {
+      "old_sha256": "fd11c083c49063a35828975ae27b383e29c056428dc10100017cb8690c23fcde",
+      "new_sha256": "78eda311635bb21c86a82ece287bd7fde380b0c88c353c9cee821beeff6f6171"
+    },
+    "finishpv783": {
+      "old_sha256": "9ffafee384a39366213a7d1e90bd2b46d6b5510de50ac36033857e2d580a3db2",
+      "new_sha256": "fc48a4e4ba57a54934fd00946eca7205194f7158cbd7ea3c0043d10e72f8cc52"
+    },
+    "soft792": {
+      "old_sha256": "e08f0cfcbaef0f501d7bc984323aa295b1ae207f3f8d4a09fdc39af3958c5edc",
+      "new_sha256": "2bf0df5c3d4b3b9c3696adeb3a8fe106a032d361838b39d32f24f467c5799dcd"
+    },
+    "context792": {
+      "old_sha256": "47e0335f9050a1c68463cdab3ba6b4fcc071a331c9d15528c98f82a0a2cf11d1",
+      "new_sha256": "5ba231a5dcd21d8fe560fab9f00f933a5a9954b7c68acd7ccbeba740aa75c8e4"
+    },
+    "partial797": {
+      "old_sha256": "4d236141f54d558ed053a5aadbab472542b8132b58a9fb5a24c3a594510c5da6",
+      "new_sha256": "89e74527832ac6926c4d9c101bd5f2be87925d1f804a0307e2a3e5b3bff7861d"
+    },
+    "sum797": {
+      "old_sha256": "275898d254cd299d873d6f6b37e1bbb270857bc37c51a3fa348b8d39f28b492e",
+      "new_sha256": "af4f97579ad858047d3cf65363c627d9bfaf76826fc021b8b766411bcf9c0bae"
+    }
+  }
+}

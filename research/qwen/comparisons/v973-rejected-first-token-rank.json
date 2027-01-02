@@ -1,0 +1,479 @@
+{
+  "results": [
+    {
+      "case": "en-code",
+      "round": 1,
+      "rank_match": 129,
+      "rank_candidate_llama": 125,
+      "blood": {
+        "PP_ms": 15.426535,
+        "TTFT_ms": 16.830995,
+        "TG_tok_s": 109.2864710213432,
+        "P95_ms": 9.339877,
+        "P99_ms": 9.390037
+      },
+      "llama": {
+        "PP_ms": 15.867919981,
+        "TTFT_ms": 16.070755005,
+        "TG_tok_s": 118.713093895,
+        "P95_ms": 8.524451971,
+        "P99_ms": 8.866240025
+      },
+      "candidate": {
+        "PP_ms": 16.603276,
+        "TTFT_ms": 16.7239,
+        "TG_tok_s": 108.74914066407808,
+        "P95_ms": 9.377803,
+        "P99_ms": 9.399434
+      }
+    },
+    {
+      "case": "en-code",
+      "round": 2,
+      "rank_match": 129,
+      "rank_candidate_llama": 125,
+      "llama": {
+        "PP_ms": 15.655430019,
+        "TTFT_ms": 15.871240973,
+        "TG_tok_s": 118.488004351,
+        "P95_ms": 8.690535963,
+        "P99_ms": 8.793229043
+      },
+      "candidate": {
+        "PP_ms": 16.535848,
+        "TTFT_ms": 16.57209,
+        "TG_tok_s": 108.74250711878575,
+        "P95_ms": 9.346072,
+        "P99_ms": 9.385783
+      },
+      "blood": {
+        "PP_ms": 15.427466,
+        "TTFT_ms": 16.8291,
+        "TG_tok_s": 108.58004540627483,
+        "P95_ms": 9.34609,
+        "P99_ms": 9.409272
+      }
+    },
+    {
+      "case": "en-math",
+      "round": 1,
+      "rank_match": 129,
+      "rank_candidate_llama": 125,
+      "candidate": {
+        "PP_ms": 16.640611,
+        "TTFT_ms": 16.983007,
+        "TG_tok_s": 108.60817767564761,
+        "P95_ms": 9.372773,
+        "P99_ms": 9.409426
+      },
+      "blood": {
+        "PP_ms": 15.461762,
+        "TTFT_ms": 16.97652,
+        "TG_tok_s": 109.42610057305372,
+        "P95_ms": 9.248975,
+        "P99_ms": 9.271658
+      },
+      "llama": {
+        "PP_ms": 15.632402003,
+        "TTFT_ms": 15.828290999,
+        "TG_tok_s": 118.856671035,
+        "P95_ms": 8.533472002,
+        "P99_ms": 8.720325947
+      }
+    },
+    {
+      "case": "en-math",
+      "round": 2,
+      "rank_match": 129,
+      "rank_candidate_llama": 125,
+      "candidate": {
+        "PP_ms": 16.530612,
+        "TTFT_ms": 16.590483,
+        "TG_tok_s": 108.80696513642415,
+        "P95_ms": 9.353516,
+        "P99_ms": 9.908176
+      },
+      "llama": {
+        "PP_ms": 16.112662017,
+        "TTFT_ms": 16.330565035,
+        "TG_tok_s": 118.654724146,
+        "P95_ms": 8.489992023,
+        "P99_ms": 8.779692054
+      },
+      "blood": {
+        "PP_ms": 15.498765,
+        "TTFT_ms": 16.953373,
+        "TG_tok_s": 108.95855688422874,
+        "P95_ms": 9.351026,
+        "P99_ms": 9.46983
+      }
+    },
+    {
+      "case": "tr-dialogue",
+      "round": 1,
+      "rank_match": 129,
+      "rank_candidate_llama": 124,
+      "blood": {
+        "PP_ms": 15.415316,
+        "TTFT_ms": 16.768261,
+        "TG_tok_s": 109.12854628642616,
+        "P95_ms": 9.338313,
+        "P99_ms": 9.365923
+      },
+      "candidate": {
+        "PP_ms": 16.61857,
+        "TTFT_ms": 16.677226,
+        "TG_tok_s": 108.6991164967232,
+        "P95_ms": 9.360404,
+        "P99_ms": 9.444949
+      },
+      "llama": {
+        "PP_ms": 16.007475019,
+        "TTFT_ms": 16.351877987,
+        "TG_tok_s": 118.706922566,
+        "P95_ms": 8.586658001,
+        "P99_ms": 9.040955007
+      }
+    },
+    {
+      "case": "tr-dialogue",
+      "round": 2,
+      "rank_match": 129,
+      "rank_candidate_llama": 124,
+      "llama": {
+        "PP_ms": 15.449081004,
+        "TTFT_ms": 15.646263003,
+        "TG_tok_s": 119.391421705,
+        "P95_ms": 8.449898958,
+        "P99_ms": 8.718064964
+      },
+      "blood": {
+        "PP_ms": 15.398103,
+        "TTFT_ms": 16.764667,
+        "TG_tok_s": 109.26260680344058,
+        "P95_ms": 9.347426,
+        "P99_ms": 9.409462
+      },
+      "candidate": {
+        "PP_ms": 16.603728,
+        "TTFT_ms": 16.722492,
+        "TG_tok_s": 108.46563043043665,
+        "P95_ms": 9.375849,
+        "P99_ms": 9.541222
+      }
+    },
+    {
+      "case": "tr-explanation",
+      "round": 1,
+      "rank_match": 129,
+      "rank_candidate_llama": 127,
+      "blood": {
+        "PP_ms": 15.485055,
+        "TTFT_ms": 16.975408,
+        "TG_tok_s": 108.34968425297924,
+        "P95_ms": 9.387247,
+        "P99_ms": 9.419561
+      },
+      "llama": {
+        "PP_ms": 15.512035966,
+        "TTFT_ms": 15.784844995,
+        "TG_tok_s": 118.253945029,
+        "P95_ms": 8.690394998,
+        "P99_ms": 9.138704002
+      },
+      "candidate": {
+        "PP_ms": 16.694045,
+        "TTFT_ms": 16.776281,
+        "TG_tok_s": 108.42751881990633,
+        "P95_ms": 9.368546,
+        "P99_ms": 9.484692
+      }
+    },
+    {
+      "case": "tr-explanation",
+      "round": 2,
+      "rank_match": 129,
+      "rank_candidate_llama": 127,
+      "llama": {
+        "PP_ms": 15.904327989,
+        "TTFT_ms": 16.104212999,
+        "TG_tok_s": 118.397307079,
+        "P95_ms": 8.532034993,
+        "P99_ms": 8.759366989
+      },
+      "candidate": {
+        "PP_ms": 16.606272,
+        "TTFT_ms": 16.767345,
+        "TG_tok_s": 109.00851355043059,
+        "P95_ms": 9.259128,
+        "P99_ms": 9.363413
+      },
+      "blood": {
+        "PP_ms": 15.493674,
+        "TTFT_ms": 17.332752,
+        "TG_tok_s": 109.73699202237358,
+        "P95_ms": 9.276346,
+        "P99_ms": 9.328857
+      }
+    },
+    {
+      "case": "fr-explanation",
+      "round": 1,
+      "rank_match": 129,
+      "rank_candidate_llama": 125,
+      "candidate": {
+        "PP_ms": 16.643744,
+        "TTFT_ms": 16.734527,
+        "TG_tok_s": 109.59113561893871,
+        "P95_ms": 9.248335,
+        "P99_ms": 9.264305
+      },
+      "blood": {
+        "PP_ms": 15.446958,
+        "TTFT_ms": 16.879581,
+        "TG_tok_s": 108.51945817173907,
+        "P95_ms": 9.384403,
+        "P99_ms": 9.399718
+      },
+      "llama": {
+        "PP_ms": 15.713994026,
+        "TTFT_ms": 15.931874037,
+        "TG_tok_s": 119.150384479,
+        "P95_ms": 8.501913011,
+        "P99_ms": 8.913161039
+      }
+    },
+    {
+      "case": "fr-explanation",
+      "round": 2,
+      "rank_match": 129,
+      "rank_candidate_llama": 125,
+      "candidate": {
+        "PP_ms": 16.680169,
+        "TTFT_ms": 16.766223,
+        "TG_tok_s": 108.79810523203824,
+        "P95_ms": 9.361698,
+        "P99_ms": 9.457781
+      },
+      "llama": {
+        "PP_ms": 15.75295496,
+        "TTFT_ms": 15.979617,
+        "TG_tok_s": 118.905195906,
+        "P95_ms": 8.556329012,
+        "P99_ms": 8.911768019
+      },
+      "blood": {
+        "PP_ms": 15.493035,
+        "TTFT_ms": 17.022469,
+        "TG_tok_s": 108.93480134268782,
+        "P95_ms": 9.371215,
+        "P99_ms": 9.404074
+      }
+    },
+    {
+      "case": "es-analysis",
+      "round": 1,
+      "rank_match": 129,
+      "rank_candidate_llama": 125,
+      "blood": {
+        "PP_ms": 15.562092,
+        "TTFT_ms": 17.071827,
+        "TG_tok_s": 108.60332671148024,
+        "P95_ms": 9.357943,
+        "P99_ms": 9.372176
+      },
+      "candidate": {
+        "PP_ms": 16.531978,
+        "TTFT_ms": 16.580113,
+        "TG_tok_s": 109.94233060940329,
+        "P95_ms": 9.256422,
+        "P99_ms": 9.29555
+      },
+      "llama": {
+        "PP_ms": 15.87510097,
+        "TTFT_ms": 16.076044977,
+        "TG_tok_s": 118.200227304,
+        "P95_ms": 8.503000021,
+        "P99_ms": 9.617895007
+      }
+    },
+    {
+      "case": "es-analysis",
+      "round": 2,
+      "rank_match": 129,
+      "rank_candidate_llama": 125,
+      "llama": {
+        "PP_ms": 15.600416958,
+        "TTFT_ms": 15.783450961,
+        "TG_tok_s": 119.268053406,
+        "P95_ms": 8.499195993,
+        "P99_ms": 8.772598982
+      },
+      "blood": {
+        "PP_ms": 15.39726,
+        "TTFT_ms": 16.761936,
+        "TG_tok_s": 109.3002885429418,
+        "P95_ms": 9.285,
+        "P99_ms": 9.338203
+      },
+      "candidate": {
+        "PP_ms": 16.583233,
+        "TTFT_ms": 16.707987,
+        "TG_tok_s": 109.13934448087429,
+        "P95_ms": 9.346676,
+        "P99_ms": 9.440006
+      }
+    },
+    {
+      "case": "ja-description",
+      "round": 1,
+      "rank_match": 129,
+      "rank_candidate_llama": 127,
+      "blood": {
+        "PP_ms": 15.458463,
+        "TTFT_ms": 16.931253,
+        "TG_tok_s": 109.46621868642914,
+        "P95_ms": 9.266532,
+        "P99_ms": 9.341952
+      },
+      "llama": {
+        "PP_ms": 15.661918998,
+        "TTFT_ms": 15.861544967,
+        "TG_tok_s": 118.636070497,
+        "P95_ms": 8.555869043,
+        "P99_ms": 8.68323797
+      },
+      "candidate": {
+        "PP_ms": 16.528618,
+        "TTFT_ms": 16.620588,
+        "TG_tok_s": 109.20480995588584,
+        "P95_ms": 9.425235,
+        "P99_ms": 9.483604
+      }
+    },
+    {
+      "case": "ja-description",
+      "round": 2,
+      "rank_match": 129,
+      "rank_candidate_llama": 127,
+      "llama": {
+        "PP_ms": 15.731948018,
+        "TTFT_ms": 15.926156998,
+        "TG_tok_s": 119.956365721,
+        "P95_ms": 8.462056994,
+        "P99_ms": 8.733961999
+      },
+      "candidate": {
+        "PP_ms": 16.613993,
+        "TTFT_ms": 16.724601,
+        "TG_tok_s": 108.39904886643434,
+        "P95_ms": 9.387062,
+        "P99_ms": 9.432145
+      },
+      "blood": {
+        "PP_ms": 15.497792,
+        "TTFT_ms": 17.001902,
+        "TG_tok_s": 108.18730953375875,
+        "P95_ms": 9.42376,
+        "P99_ms": 9.503043
+      }
+    },
+    {
+      "case": "structured-rare",
+      "round": 1,
+      "rank_match": 129,
+      "rank_candidate_llama": 114,
+      "candidate": {
+        "PP_ms": 16.610495,
+        "TTFT_ms": 16.701016,
+        "TG_tok_s": 108.54762993000352,
+        "P95_ms": 9.392731,
+        "P99_ms": 9.43796
+      },
+      "blood": {
+        "PP_ms": 15.458519,
+        "TTFT_ms": 16.933068,
+        "TG_tok_s": 109.2660786323706,
+        "P95_ms": 9.285755,
+        "P99_ms": 9.392722
+      },
+      "llama": {
+        "PP_ms": 16.455973983,
+        "TTFT_ms": 16.66742599,
+        "TG_tok_s": 118.503629412,
+        "P95_ms": 8.63576901,
+        "P99_ms": 9.81894201
+      }
+    },
+    {
+      "case": "structured-rare",
+      "round": 2,
+      "rank_match": 129,
+      "rank_candidate_llama": 114,
+      "candidate": {
+        "PP_ms": 16.574514,
+        "TTFT_ms": 16.74797,
+        "TG_tok_s": 108.25393255540828,
+        "P95_ms": 9.413936,
+        "P99_ms": 9.564038
+      },
+      "llama": {
+        "PP_ms": 15.735899031,
+        "TTFT_ms": 15.97458899,
+        "TG_tok_s": 118.755468556,
+        "P95_ms": 8.538471997,
+        "P99_ms": 8.872501969
+      },
+      "blood": {
+        "PP_ms": 15.421005,
+        "TTFT_ms": 16.898486,
+        "TG_tok_s": 109.52316862991952,
+        "P95_ms": 9.29623,
+        "P99_ms": 9.340552
+      }
+    }
+  ],
+  "summary": {
+    "PP_ms": {
+      "blood": 15.458491,
+      "llama": 15.7339235245,
+      "candidate": 16.605,
+      "candidate_wins_old": 0,
+      "candidate_wins_llama": 0
+    },
+    "TTFT_ms": {
+      "blood": 16.932160500000002,
+      "llama": 15.9532315135,
+      "candidate": 16.723196,
+      "candidate_wins_old": 15,
+      "candidate_wins_llama": 0
+    },
+    "TG_tok_s": {
+      "blood": 109.19557654493337,
+      "llama": 118.7100082305,
+      "candidate": 108.74582389143191,
+      "candidate_wins_old": 5,
+      "candidate_wins_llama": 0
+    },
+    "P95_ms": {
+      "blood": 9.342983499999999,
+      "llama": 8.5327534975,
+      "candidate": 9.365122,
+      "candidate_wins_old": 7,
+      "candidate_wins_llama": 0
+    },
+    "P99_ms": {
+      "blood": 9.3913795,
+      "llama": 8.829734534,
+      "candidate": 9.438983,
+      "candidate_wins_old": 4,
+      "candidate_wins_llama": 2
+    },
+    "PP_scope": {
+      "blood": "body before vocabulary head",
+      "candidate": "full prefill graph including head and device rank",
+      "llama": "prefill including vocabulary head before sampling",
+      "directly_comparable": false
+    }
+  }
+}

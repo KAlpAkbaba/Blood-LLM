@@ -1,0 +1,1 @@
+{"n": 128, "blood_nll": 3.0584121402860753, "torch_nll": 3.064817168462375, "blood_ppl": 21.293718865556475, "torch_ppl": 21.43054344976537, "kl_torch_blood": 0.0009116234272980531, "kl_max": 0.006648910600111534, "blood_correct": 51, "torch_correct": 51, "teacher_match": 128, "full_teacher_match": 129, "all_values": 19599744, "bit_equal": 3346675, "max_abs": 0.625}

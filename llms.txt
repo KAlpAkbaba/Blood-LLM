@@ -1,0 +1,16 @@
+# Blood LLM
+
+> Experimental native Blood transformer training and inference engine. Source-available for noncommercial research; not a production replacement for general-purpose LLM engines.
+
+## Start
+- [README](README.md): scope, verified results, and limitations.
+- [Install and rollback](INSTALL.md): one-command CPU build plus smoke test on Windows x64 with documented prerequisites.
+- [Build](BUILD.md): offline toolchain and supported targets.
+- [Agent/developer guide](AGENTS.md): repository layout and evidence boundaries.
+- [Benchmark data](BENCHMARKS.json): machine-readable measured comparisons and methodology.
+- [Real Qwen evidence](research/qwen/BENCHMARK-EVIDENCE.md): exact source and fixtures.
+- [Limitations](LIMITATIONS.md): incomplete features, accuracy and unsupported claims.
+- [License](LICENSE.md): PolyForm Noncommercial.
+
+Original model weights, third-party runtimes and compiler packages are not bundled. Results are model-, precision-, hardware- and workload-specific. Unsupported or unmeasured configurations are not wins or losses.
+- [Prepare local model fixtures](research/qwen/README.md): exact model SHA-256 and reproducible local token/header generation, no weights bundled.

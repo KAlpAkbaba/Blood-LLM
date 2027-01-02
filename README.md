@@ -1,5 +1,39 @@
 # Blood LLM
 
+**Research preview — 1.2.0-beta.1 research prerelease. Noncommercial source-available.**
+
+Native transformer training and inference implemented in Blood. CPU and CUDA/PTX execution, exact checkpoints, original model weights and reproducible experiments. No dependency on Python/PyTorch for the native engine. This is experimental research, not a production-ready or general-purpose replacement.
+
+## Quick start (Windows x64)
+
+With the [documented Blood/Clang/SDK prerequisites](INSTALL.md) installed, start Developer PowerShell and run:
+
+```powershell
+.\Install.ps1
+```
+
+The tiny CPU smoke test needs no downloaded model or GPU. The portable installer verifies SHA-256, retains previous versions, and supports explicit rollback. See [installation and updates](INSTALL.md).
+
+## Recent real-model measurements
+
+Same GPU and workload within each row. Performance is not comparable across model sizes.
+
+| Model / precision | Metric | Blood LLM | PyTorch strict | llama.cpp |
+|---|---|---:|---:|---:|
+| Qwen2.5 1.5B BF16 | Generation, tok/s | 108.78 | 65.87 | 118.89 |
+| Qwen2.5 1.5B BF16 | Warm TTFT, ms | 16.93 | 17.22 | 15.92 |
+| Qwen2.5 3B BF16 | Generation, tok/s | 57.27 | 43.37 | Not measured |
+| Qwen2.5 3B BF16 | Warm TTFT, ms | 31.86 | 33.74 | Not measured |
+
+All 16 paired 3B tests favored Blood in the five recorded scoped speed metrics. The 1.5B result also shows a real gap to llama.cpp. Marrow 0.3.8 single-token 0.6B FP16 generation: 258.28 tok/s vs Blood 248.35; neither current nor universal ranking. Raw PP timing boundaries differ, so compare Warm TTFT for full first-rank latency. See [machine-readable results](BENCHMARKS.json) and [real-model evidence](research/qwen/BENCHMARK-EVIDENCE.md). New competitor versions and broader scale tests remain separate research.
+
+## For developers and assistants
+
+[Quickstart and rollback](INSTALL.md) · [Agent guide](AGENTS.md) · [llms.txt](llms.txt) · [Benchmarks](BENCHMARKS.json) · [Known limitations](LIMITATIONS.md) · [Noncommercial license](LICENSE.md)
+
+## Previous release (historical)
+
+
 **v1.1.0-alpha.2 — research software; source-available, noncommercial.**
 
 A small transformer training and inference engine implemented independently in Blood, with a separate experimental NVIDIA user-mode CUDA path. It has real tensors, reverse-mode autodiff, SGD/Adam, causal attention, multi-head decoder layers, a byte tokenizer, native checkpoint/resume, CPU FP32/FP64, and experimental packed INT8/INT4 and resident KV cache. `cpu/` is the supported experimental local FP64 text trainer. The GPU host is Blood and device kernels are original PTX; no new kernel driver or native Blood device compiler is claimed. Python/PyTorch are external verification programs only, not engine runtime dependencies.

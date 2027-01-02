@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "status": "research; measured local same-device results; no universal superiority",
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 5060 Ti 16GB",
+    "os": "Linux isolated container on Windows host"
+  },
+  "benchmarks": [
+    {
+      "model": "Qwen3-0.6B",
+      "precision": "FP16, converted once from same original BF16",
+      "workload": "128 prompt + 512 greedy output, four rotations, 2048/2048 exact",
+      "engines": {
+        "Blood LLM serial": {
+          "TG_tok_s": 248.352509,
+          "TTFT_ms": 7.34052
+        },
+        "Marrow 0.3.8 serial": {
+          "TG_tok_s": 258.28,
+          "TTFT_ms": 7.395
+        },
+        "Marrow 0.3.8 grouped": {
+          "TG_tok_s": 265.28,
+          "TTFT_ms": 8.145
+        },
+        "Blood LLM adaptive experimental": {
+          "TG_tok_s": 619.202566,
+          "TTFT_ms": 7.212729
+        }
+      },
+      "notes": "Adaptive uses grouped speculative attempts and is limited to this repetitive example; not equivalent delivery distribution. Marrow 0.3.10 not yet measured."
+    },
+    {
+      "model": "Qwen2.5-1.5B",
+      "precision": "BF16, same original values and weights; llama.cpp uses BF16 K/V with original-equivalent GGUF",
+      "workload": "128+128 fixed teacher-forced, 8 independent cases x2",
+      "engines": {
+        "Blood LLM": {
+          "PP_raw_ms": 15.4675265,
+          "TTFT_ms": 16.934928,
+          "TG_tok_s": 108.77694057121701,
+          "P95_ms": 9.3599335,
+          "P99_ms": 9.3977855
+        },
+        "llama.cpp b13411": {
+          "PP_raw_ms": 15.691350013,
+          "TTFT_ms": 15.915485501,
+          "TG_tok_s": 118.8865182615,
+          "P95_ms": 8.526314497,
+          "P99_ms": 8.843787491
+        },
+        "PyTorch 2.8 strict": {
+          "PP_raw_ms": 15.664952,
+          "TTFT_ms": 17.220452,
+          "TG_tok_s": 65.86801226494353,
+          "P95_ms": 18.2371165,
+          "P99_ms": 23.775423
+        }
+      },
+      "rank_agreement_unique": {
+        "denominator": 1032,
+        "blood_torch": 998,
+        "blood_llama": 992,
+        "llama_torch": 995
+      },
+      "notes": "PP scopes differ: Blood/PyTorch decoder body before rank head, llama.cpp includes output head before sampling. Compare TTFT instead. llama.cpp CPU mapped input embedding; no total RAM/VRAM superiority claim. Source versions pinned for reproduction, not latest rankings."
+    },
+    {
+      "model": "Qwen2.5-3B",
+      "precision": "original BF16",
+      "workload": "128+128 fixed teacher-forced, 8 independent cases x2",
+      "engines": {
+        "Blood LLM": {
+          "PP_ms": 30.0148855,
+          "TTFT_ms": 31.855786,
+          "TG_tok_s": 57.2685,
+          "P95_ms": 17.69095,
+          "P99_ms": 17.76308
+        },
+        "PyTorch strict": {
+          "PP_ms": 31.921299,
+          "TTFT_ms": 33.735159,
+          "TG_tok_s": 43.37409,
+          "P95_ms": 28.43405,
+          "P99_ms": 32.42294
+        }
+      },
+      "notes": "16/16 Blood wins for five scoped speed metrics; PPL near parity on separately measured held-out text. Other engines unmeasured at this precision/workload."
+    }
+  ]
+}

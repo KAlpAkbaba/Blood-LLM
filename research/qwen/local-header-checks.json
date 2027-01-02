@@ -1,0 +1,30 @@
+{
+  "qwen25-15b/fixtures/header.bin": {
+    "sha256": "124516afba769374e2b948e185dd3e9203e2412daaef3f2ccf7bdbaca0f88987",
+    "bytes": 38536
+  },
+  "qwen25-15b/V968-reproducer/fixtures/header.bin": {
+    "sha256": "124516afba769374e2b948e185dd3e9203e2412daaef3f2ccf7bdbaca0f88987",
+    "bytes": 38536
+  },
+  "qwen25-3b/fixtures/header-0.bin": {
+    "sha256": "8d1c57f12799cf1a917776014a04eff3bfaf1cb1dafa2ca3a12f92ade34e65bd",
+    "bytes": 30208
+  },
+  "qwen25-3b/fixtures/header-1.bin": {
+    "sha256": "5bb7481ec0a898ebaa815dbdd881d83752dfc05e445e19a7571800dbd025cf8e",
+    "bytes": 19408
+  },
+  "qwen25-3b/long-fixture/header-0.bin": {
+    "sha256": "8d1c57f12799cf1a917776014a04eff3bfaf1cb1dafa2ca3a12f92ade34e65bd",
+    "bytes": 30208
+  },
+  "qwen25-3b/long-fixture/header-1.bin": {
+    "sha256": "5bb7481ec0a898ebaa815dbdd881d83752dfc05e445e19a7571800dbd025cf8e",
+    "bytes": 19408
+  },
+  "qwen3-06b/fixtures/header-0.bin": {
+    "sha256": "88dda9ab46906564befe315c5f83701a92cd3ea83e63e8b296d8613ce67f044d",
+    "bytes": 35560
+  }
+}

@@ -1,0 +1,505 @@
+{
+  "results": [
+    {
+      "case": "en-code",
+      "round": 1,
+      "rank_blood_torch": 125,
+      "rank_blood_llama": 125,
+      "rank_llama_torch": 125,
+      "llama_rank_sha256": "8b7d1fe26a7ecece00aafee9e7c0676271b98c880c6c0b55e833964f64143004",
+      "blood": {
+        "PP_ms": 15.43296,
+        "TTFT_ms": 16.921107,
+        "TG_tok_s": 108.77887484880141,
+        "P95_ms": 9.457765,
+        "P99_ms": 10.152578
+      },
+      "llama": {
+        "PP_ms": 15.293434024,
+        "TTFT_ms": 15.516038001,
+        "TG_tok_s": 118.112972379,
+        "P95_ms": 8.579057992,
+        "P99_ms": 8.851258993
+      },
+      "torch": {
+        "PP_ms": 14.918601,
+        "TTFT_ms": 16.39384,
+        "TG_tok_s": 66.53840422366369,
+        "P95_ms": 18.644169,
+        "P99_ms": 23.14734
+      }
+    },
+    {
+      "case": "en-code",
+      "round": 2,
+      "rank_blood_torch": 125,
+      "rank_blood_llama": 125,
+      "rank_llama_torch": 125,
+      "llama_rank_sha256": "8b7d1fe26a7ecece00aafee9e7c0676271b98c880c6c0b55e833964f64143004",
+      "llama": {
+        "PP_ms": 15.866969049,
+        "TTFT_ms": 16.139765024,
+        "TG_tok_s": 119.103492013,
+        "P95_ms": 8.518508971,
+        "P99_ms": 8.821061015
+      },
+      "torch": {
+        "PP_ms": 20.985913,
+        "TTFT_ms": 22.465909,
+        "TG_tok_s": 46.58596539603661,
+        "P95_ms": 29.257939,
+        "P99_ms": 29.752905
+      },
+      "blood": {
+        "PP_ms": 15.484324,
+        "TTFT_ms": 16.845583,
+        "TG_tok_s": 110.09360603059676,
+        "P95_ms": 9.232543,
+        "P99_ms": 9.248314
+      }
+    },
+    {
+      "case": "en-math",
+      "round": 1,
+      "rank_blood_torch": 125,
+      "rank_blood_llama": 125,
+      "rank_llama_torch": 125,
+      "llama_rank_sha256": "41ab0d102d01e2c936b01bc5d94e30e5bbe29a2e21e90b4d9e01c2a309f67751",
+      "torch": {
+        "PP_ms": 15.436366,
+        "TTFT_ms": 16.930504,
+        "TG_tok_s": 67.41212646302155,
+        "P95_ms": 17.11186,
+        "P99_ms": 19.375071
+      },
+      "blood": {
+        "PP_ms": 15.472744,
+        "TTFT_ms": 17.003981,
+        "TG_tok_s": 109.1221435064525,
+        "P95_ms": 9.379354,
+        "P99_ms": 9.394996
+      },
+      "llama": {
+        "PP_ms": 15.673910022,
+        "TTFT_ms": 15.886855006,
+        "TG_tok_s": 119.721592042,
+        "P95_ms": 8.434178948,
+        "P99_ms": 8.781072021
+      }
+    },
+    {
+      "case": "en-math",
+      "round": 2,
+      "rank_blood_torch": 125,
+      "rank_blood_llama": 125,
+      "rank_llama_torch": 125,
+      "llama_rank_sha256": "41ab0d102d01e2c936b01bc5d94e30e5bbe29a2e21e90b4d9e01c2a309f67751",
+      "torch": {
+        "PP_ms": 15.677525,
+        "TTFT_ms": 17.149838,
+        "TG_tok_s": 67.7276582477265,
+        "P95_ms": 16.695005,
+        "P99_ms": 17.89897
+      },
+      "llama": {
+        "PP_ms": 15.277522981,
+        "TTFT_ms": 15.508642018,
+        "TG_tok_s": 118.643746445,
+        "P95_ms": 8.533784986,
+        "P99_ms": 8.759709001
+      },
+      "blood": {
+        "PP_ms": 15.471927,
+        "TTFT_ms": 16.947385,
+        "TG_tok_s": 108.84157021464718,
+        "P95_ms": 9.37547,
+        "P99_ms": 9.399468
+      }
+    },
+    {
+      "case": "tr-dialogue",
+      "round": 1,
+      "rank_blood_torch": 123,
+      "rank_blood_llama": 124,
+      "rank_llama_torch": 126,
+      "llama_rank_sha256": "ee02b9513af235b987da4f6849e385735d3322e907a9512681f741dba3c3328c",
+      "blood": {
+        "PP_ms": 15.47371,
+        "TTFT_ms": 16.908546,
+        "TG_tok_s": 109.13296648690213,
+        "P95_ms": 9.341157,
+        "P99_ms": 9.415984
+      },
+      "torch": {
+        "PP_ms": 15.652379,
+        "TTFT_ms": 17.291066,
+        "TG_tok_s": 58.324619039092305,
+        "P95_ms": 21.156949,
+        "P99_ms": 24.403506
+      },
+      "llama": {
+        "PP_ms": 15.592307985,
+        "TTFT_ms": 15.815033972,
+        "TG_tok_s": 118.318741813,
+        "P95_ms": 8.577391028,
+        "P99_ms": 8.844182014
+      }
+    },
+    {
+      "case": "tr-dialogue",
+      "round": 2,
+      "rank_blood_torch": 123,
+      "rank_blood_llama": 124,
+      "rank_llama_torch": 126,
+      "llama_rank_sha256": "ee02b9513af235b987da4f6849e385735d3322e907a9512681f741dba3c3328c",
+      "llama": {
+        "PP_ms": 16.11866796,
+        "TTFT_ms": 16.37736398,
+        "TG_tok_s": 119.332555376,
+        "P95_ms": 8.451799035,
+        "P99_ms": 8.815536022
+      },
+      "blood": {
+        "PP_ms": 15.410754,
+        "TTFT_ms": 16.997657,
+        "TG_tok_s": 108.77500629363263,
+        "P95_ms": 9.352534,
+        "P99_ms": 9.37067
+      },
+      "torch": {
+        "PP_ms": 15.080683,
+        "TTFT_ms": 16.579652,
+        "TG_tok_s": 65.80903509517694,
+        "P95_ms": 17.594753,
+        "P99_ms": 20.958508
+      }
+    },
+    {
+      "case": "tr-explanation",
+      "round": 1,
+      "rank_blood_torch": 129,
+      "rank_blood_llama": 127,
+      "rank_llama_torch": 127,
+      "llama_rank_sha256": "61bd480a1bb2d505d18710e5be2d68b817202b4b8772a72519c908b45abf8a24",
+      "blood": {
+        "PP_ms": 15.515925,
+        "TTFT_ms": 16.995778,
+        "TG_tok_s": 108.60968386460875,
+        "P95_ms": 9.389138,
+        "P99_ms": 9.433546
+      },
+      "llama": {
+        "PP_ms": 15.854559958,
+        "TTFT_ms": 16.067833006,
+        "TG_tok_s": 118.919542636,
+        "P95_ms": 8.580145001,
+        "P99_ms": 9.435654998
+      },
+      "torch": {
+        "PP_ms": 27.622129,
+        "TTFT_ms": 29.144059,
+        "TG_tok_s": 41.73228265256392,
+        "P95_ms": 29.579922,
+        "P99_ms": 29.959101
+      }
+    },
+    {
+      "case": "tr-explanation",
+      "round": 2,
+      "rank_blood_torch": 129,
+      "rank_blood_llama": 127,
+      "rank_llama_torch": 127,
+      "llama_rank_sha256": "61bd480a1bb2d505d18710e5be2d68b817202b4b8772a72519c908b45abf8a24",
+      "llama": {
+        "PP_ms": 15.708790004,
+        "TTFT_ms": 15.944115996,
+        "TG_tok_s": 118.923509334,
+        "P95_ms": 8.498274028,
+        "P99_ms": 8.792360008
+      },
+      "torch": {
+        "PP_ms": 15.30055,
+        "TTFT_ms": 16.864996,
+        "TG_tok_s": 64.25859925455657,
+        "P95_ms": 19.040881,
+        "P99_ms": 24.438968
+      },
+      "blood": {
+        "PP_ms": 15.45216,
+        "TTFT_ms": 16.949943,
+        "TG_tok_s": 108.56527418536157,
+        "P95_ms": 9.387452,
+        "P99_ms": 9.63539
+      }
+    },
+    {
+      "case": "fr-explanation",
+      "round": 1,
+      "rank_blood_torch": 128,
+      "rank_blood_llama": 125,
+      "rank_llama_torch": 126,
+      "llama_rank_sha256": "81f192a8a02fc13d7c90ee7bc2418ad74300111ddd19959bd6433c91f747104c",
+      "torch": {
+        "PP_ms": 29.683639,
+        "TTFT_ms": 31.180373,
+        "TG_tok_s": 41.517361073235975,
+        "P95_ms": 29.736937,
+        "P99_ms": 30.599638
+      },
+      "blood": {
+        "PP_ms": 15.487219,
+        "TTFT_ms": 16.94477,
+        "TG_tok_s": 109.71378585827733,
+        "P95_ms": 9.240707,
+        "P99_ms": 9.284491
+      },
+      "llama": {
+        "PP_ms": 15.661364973,
+        "TTFT_ms": 15.85856396,
+        "TG_tok_s": 118.922961303,
+        "P95_ms": 8.475076973,
+        "P99_ms": 8.798520982
+      }
+    },
+    {
+      "case": "fr-explanation",
+      "round": 2,
+      "rank_blood_torch": 128,
+      "rank_blood_llama": 125,
+      "rank_llama_torch": 126,
+      "llama_rank_sha256": "81f192a8a02fc13d7c90ee7bc2418ad74300111ddd19959bd6433c91f747104c",
+      "torch": {
+        "PP_ms": 16.130169,
+        "TTFT_ms": 17.590915,
+        "TG_tok_s": 67.24335764452663,
+        "P95_ms": 17.363269,
+        "P99_ms": 18.458976
+      },
+      "llama": {
+        "PP_ms": 16.859450996,
+        "TTFT_ms": 17.196135998,
+        "TG_tok_s": 118.853493887,
+        "P95_ms": 8.532837987,
+        "P99_ms": 9.222359002
+      },
+      "blood": {
+        "PP_ms": 15.42201,
+        "TTFT_ms": 16.861115,
+        "TG_tok_s": 108.97475571603647,
+        "P95_ms": 9.33873,
+        "P99_ms": 9.373692
+      }
+    },
+    {
+      "case": "es-analysis",
+      "round": 1,
+      "rank_blood_torch": 124,
+      "rank_blood_llama": 125,
+      "rank_llama_torch": 126,
+      "llama_rank_sha256": "4bb7510bf37cc39d61a8d49a4d614a9589fd83ed898361292908405430fac37e",
+      "blood": {
+        "PP_ms": 15.410133,
+        "TTFT_ms": 16.837632,
+        "TG_tok_s": 108.70383523911879,
+        "P95_ms": 9.364131,
+        "P99_ms": 9.376787
+      },
+      "torch": {
+        "PP_ms": 15.346693,
+        "TTFT_ms": 16.827644,
+        "TG_tok_s": 68.45821351481311,
+        "P95_ms": 16.72327,
+        "P99_ms": 18.001894
+      },
+      "llama": {
+        "PP_ms": 15.790390015,
+        "TTFT_ms": 15.984915018,
+        "TG_tok_s": 119.9303561,
+        "P95_ms": 8.439909995,
+        "P99_ms": 8.685240984
+      }
+    },
+    {
+      "case": "es-analysis",
+      "round": 2,
+      "rank_blood_torch": 124,
+      "rank_blood_llama": 125,
+      "rank_llama_torch": 126,
+      "llama_rank_sha256": "4bb7510bf37cc39d61a8d49a4d614a9589fd83ed898361292908405430fac37e",
+      "llama": {
+        "PP_ms": 15.547021031,
+        "TTFT_ms": 15.784484029,
+        "TG_tok_s": 118.553134602,
+        "P95_ms": 8.558600962,
+        "P99_ms": 8.843392968
+      },
+      "blood": {
+        "PP_ms": 15.515303,
+        "TTFT_ms": 17.051308,
+        "TG_tok_s": 108.45060197891695,
+        "P95_ms": 9.398748,
+        "P99_ms": 9.490988
+      },
+      "torch": {
+        "PP_ms": 15.17023,
+        "TTFT_ms": 16.651614,
+        "TG_tok_s": 66.44268343222096,
+        "P95_ms": 17.440429,
+        "P99_ms": 25.027233
+      }
+    },
+    {
+      "case": "ja-description",
+      "round": 1,
+      "rank_blood_torch": 129,
+      "rank_blood_llama": 127,
+      "rank_llama_torch": 127,
+      "llama_rank_sha256": "e933a1f1efe46469bfc1ac4fe5628fc3ae524de8e34842c8ec9ab1ce542b6e61",
+      "blood": {
+        "PP_ms": 15.465242,
+        "TTFT_ms": 16.915004,
+        "TG_tok_s": 108.53499319493648,
+        "P95_ms": 9.423709,
+        "P99_ms": 9.637911
+      },
+      "llama": {
+        "PP_ms": 16.255064011,
+        "TTFT_ms": 16.645597994,
+        "TG_tok_s": 117.890809453,
+        "P95_ms": 8.646117985,
+        "P99_ms": 9.793695986
+      },
+      "torch": {
+        "PP_ms": 15.408696,
+        "TTFT_ms": 16.886491,
+        "TG_tok_s": 65.92698943471012,
+        "P95_ms": 17.830064,
+        "P99_ms": 20.816244
+      }
+    },
+    {
+      "case": "ja-description",
+      "round": 2,
+      "rank_blood_torch": 129,
+      "rank_blood_llama": 127,
+      "rank_llama_torch": 127,
+      "llama_rank_sha256": "e933a1f1efe46469bfc1ac4fe5628fc3ae524de8e34842c8ec9ab1ce542b6e61",
+      "llama": {
+        "PP_ms": 15.545100033,
+        "TTFT_ms": 15.747389019,
+        "TG_tok_s": 118.493501904,
+        "P95_ms": 8.519791007,
+        "P99_ms": 9.014611006
+      },
+      "torch": {
+        "PP_ms": 27.342111,
+        "TTFT_ms": 28.851511,
+        "TG_tok_s": 48.17526534287855,
+        "P95_ms": 29.378348,
+        "P99_ms": 30.24971
+      },
+      "blood": {
+        "PP_ms": 15.469811,
+        "TTFT_ms": 17.133051,
+        "TG_tok_s": 108.71365491883357,
+        "P95_ms": 9.355736,
+        "P99_ms": 9.396103
+      }
+    },
+    {
+      "case": "structured-rare",
+      "round": 1,
+      "rank_blood_torch": 115,
+      "rank_blood_llama": 114,
+      "rank_llama_torch": 113,
+      "llama_rank_sha256": "63d7521454825c9fe386a63be0ae670ead314a94bf02f54f68736d187048e767",
+      "torch": {
+        "PP_ms": 17.874437,
+        "TTFT_ms": 19.431043,
+        "TG_tok_s": 57.122878543592954,
+        "P95_ms": 26.472789,
+        "P99_ms": 29.648541
+      },
+      "blood": {
+        "PP_ms": 15.425653,
+        "TTFT_ms": 16.851653,
+        "TG_tok_s": 108.63928318361485,
+        "P95_ms": 9.351891,
+        "P99_ms": 9.560022
+      },
+      "llama": {
+        "PP_ms": 15.53036797,
+        "TTFT_ms": 15.74859798,
+        "TG_tok_s": 119.145315656,
+        "P95_ms": 8.501695037,
+        "P99_ms": 8.967621028
+      }
+    },
+    {
+      "case": "structured-rare",
+      "round": 2,
+      "rank_blood_torch": 115,
+      "rank_blood_llama": 114,
+      "rank_llama_torch": 113,
+      "llama_rank_sha256": "63d7521454825c9fe386a63be0ae670ead314a94bf02f54f68736d187048e767",
+      "torch": {
+        "PP_ms": 16.239413,
+        "TTFT_ms": 17.714401,
+        "TG_tok_s": 69.1825189472759,
+        "P95_ms": 15.896816,
+        "P99_ms": 18.376372
+      },
+      "llama": {
+        "PP_ms": 16.201981008,
+        "TTFT_ms": 16.393898964,
+        "TG_tok_s": 118.699791341,
+        "P95_ms": 8.612375975,
+        "P99_ms": 9.065669954
+      },
+      "blood": {
+        "PP_ms": 15.464989,
+        "TTFT_ms": 16.925086,
+        "TG_tok_s": 109.05765570765797,
+        "P95_ms": 9.320815,
+        "P99_ms": 9.354682
+      }
+    }
+  ],
+  "summary": {
+    "PP_ms": {
+      "blood": 15.4675265,
+      "llama": 15.691350013000001,
+      "torch": 15.664952,
+      "blood_wins_llama": 14,
+      "blood_wins_torch": 9
+    },
+    "TTFT_ms": {
+      "blood": 16.934928,
+      "llama": 15.915485501,
+      "torch": 17.220452,
+      "blood_wins_llama": 1,
+      "blood_wins_torch": 9
+    },
+    "TG_tok_s": {
+      "blood": 108.77694057121701,
+      "llama": 118.8865182615,
+      "torch": 65.86801226494353,
+      "blood_wins_llama": 0,
+      "blood_wins_torch": 16
+    },
+    "P95_ms": {
+      "blood": 9.3599335,
+      "llama": 8.526314497000001,
+      "torch": 18.2371165,
+      "blood_wins_llama": 0,
+      "blood_wins_torch": 16
+    },
+    "P99_ms": {
+      "blood": 9.397785500000001,
+      "llama": 8.843787491,
+      "torch": 23.775423,
+      "blood_wins_llama": 2,
+      "blood_wins_torch": 16
+    }
+  }
+}

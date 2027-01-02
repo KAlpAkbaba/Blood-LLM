@@ -1,0 +1,81 @@
+{
+  "repo": "Qwen/Qwen2.5-3B",
+  "sha": "3aab1f1954e9cc14eb9509a215f9e5ca08227a9b",
+  "files": {
+    "LICENSE": {
+      "rfilename": "LICENSE",
+      "blobId": "ed317377ac0abff39f17eec693ce664f4b8152af",
+      "size": 7388
+    },
+    "README.md": {
+      "rfilename": "README.md",
+      "blobId": "5a98c2f5cee568453413e49a600be32d3f010eaf",
+      "size": 3840
+    },
+    "config.json": {
+      "rfilename": "config.json",
+      "blobId": "acd0065677f7999d568f327c94188adbbcb6e158",
+      "size": 683
+    },
+    "generation_config.json": {
+      "rfilename": "generation_config.json",
+      "blobId": "cbbb3133034e192527e5321b4c679154e4819ab8",
+      "size": 138
+    },
+    "merges.txt": {
+      "rfilename": "merges.txt",
+      "blobId": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0",
+      "size": 1671839
+    },
+    "model-00001-of-00002.safetensors": {
+      "rfilename": "model-00001-of-00002.safetensors",
+      "blobId": "b9e37733323a35ca8775d506a102c3565252a038",
+      "size": 3968658944,
+      "lfs": {
+        "sha256": "f9558df91d3b89b4826e4db37439edb52f1d62a4fd602685013e7ca6b9f60f8f",
+        "size": 3968658944,
+        "pointerSize": 135
+      }
+    },
+    "model-00002-of-00002.safetensors": {
+      "rfilename": "model-00002-of-00002.safetensors",
+      "blobId": "ffbf051888db190038fd4ce0a0aed21bf0b4d153",
+      "size": 2203268048,
+      "lfs": {
+        "sha256": "51410930d5cf19a998fdb17ef0c46e4d9ace72c97a975a3331395a8a500f5edb",
+        "size": 2203268048,
+        "pointerSize": 135
+      }
+    },
+    "model.safetensors.index.json": {
+      "rfilename": "model.safetensors.index.json",
+      "blobId": "38047c6284a25427043f0ab040f623a2a20dd093",
+      "size": 35581
+    },
+    "tokenizer.json": {
+      "rfilename": "tokenizer.json",
+      "blobId": "443909a61d429dff23010e5bddd28ff530edda00",
+      "size": 7031645
+    },
+    "tokenizer_config.json": {
+      "rfilename": "tokenizer_config.json",
+      "blobId": "ba7e4c5637b9732dadcd66286ce48334e8b31e9e",
+      "size": 7228
+    },
+    "vocab.json": {
+      "rfilename": "vocab.json",
+      "blobId": "4783fe10ac3adce15ac8f358ef5462739852c569",
+      "size": 2776833
+    }
+  },
+  "model_card": {
+    "license": "other",
+    "license_name": "qwen-research",
+    "license_link": "https://huggingface.co/Qwen/Qwen2.5-3B/blob/main/LICENSE",
+    "language": [
+      "en"
+    ],
+    "pipeline_tag": "text-generation"
+  },
+  "source": "https://huggingface.co"
+}
