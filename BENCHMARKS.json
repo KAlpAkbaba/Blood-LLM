@@ -86,6 +86,72 @@
         }
       },
       "notes": "16/16 Blood wins for five scoped speed metrics; PPL near parity on separately measured held-out text. Other engines unmeasured at this precision/workload."
+    },
+    {
+      "model": "Qwen3-0.6B",
+      "precision": "FP16, identical converted original weights",
+      "workload": "128 input + 512 greedy output; same GPU; four-engine paired, additional separate rival runs",
+      "date": "2027-01-02",
+      "evidence_path": "research/qwen/comparisons/2027-01-02-06b-six-engine.json",
+      "source_release": "v1.2.0-beta.1",
+      "headline": {
+        "blood_TG_tok_s": 241.15024829339998,
+        "pytorch_216_strict_TG_tok_s": 53.26842519062916,
+        "ratio": 4.527076733175557,
+        "blood_host_peak_RSS_KiB": 187016,
+        "pytorch_216_host_peak_RSS_KiB": 1446884,
+        "host_RSS_reduction_pct": 87.07456852104247,
+        "notes": "Throughput and memory separately tested; local single-request result, not universal."
+      },
+      "engines": {
+        "Blood LLM": {
+          "PP_body_ms": 6.396554500000001,
+          "TTFT_ms": 7.2788699999999995,
+          "TG_tok_s": 246.39664258840372,
+          "P95_ms": 4.349603,
+          "P99_ms": 4.6625835
+        },
+        "Marrow 0.3.10": {
+          "TTFT_ms": 7.035,
+          "TG_tok_s": 258.435,
+          "weight_bytes": 1192230912,
+          "kv_bytes": 73400320
+        },
+        "llama.cpp 1.3.0 b13865": {
+          "PP_with_head_ms": 10.041364997999999,
+          "TTFT_ms": 10.325316012,
+          "TG_tok_s": 251.838885021,
+          "P95_ms": 4.1348865335,
+          "P99_ms": 4.4701775015
+        },
+        "PyTorch 2.8.0 strict": {
+          "PP_body_ms": 17.538549500000002,
+          "TTFT_ms": 18.635028499999997,
+          "TG_tok_s": 55.05498914128193,
+          "P95_ms": 21.098726,
+          "P99_ms": 24.625603499999997
+        },
+        "PyTorch 2.16.0 strict": {
+          "PP_body_ms": 17.3273485,
+          "TTFT_ms": 18.412817,
+          "TG_tok_s": 53.26842519062916,
+          "P95_ms": 21.5503755,
+          "P99_ms": 24.7103535
+        },
+        "vLLM 0.36.0 native greedy": {
+          "TG_tok_s": 258.2491217373413,
+          "P95_ms": 4.422448,
+          "P99_ms": 4.6412835,
+          "TTFT_e2e_ms": 13.540198
+        },
+        "llama.blood 1.0.0 sm120": {
+          "pp127_ms": 9.457,
+          "decode_n_ms": 1933.1505000000002,
+          "tg_including_first_tok_s": 264.859225441205,
+          "matched": 2048
+        }
+      },
+      "memory_separate_evidence": "See evidence_path; full per-run and RSS/VRAM boundaries noted there"
     }
   ]
 }

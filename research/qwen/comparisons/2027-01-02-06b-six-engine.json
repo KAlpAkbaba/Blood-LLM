@@ -1,0 +1,600 @@
+{
+  "schema_version": 1,
+  "date_utc": "2027-01-02",
+  "status": "Local single-host engineering measurements; not an independent replication. No universal speed or memory claim.",
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 5060 Ti 16 GiB",
+    "os": "Linux isolated containers on Windows host",
+    "batch": 1
+  },
+  "workload": {
+    "model": "Qwen3-0.6B",
+    "precision": "FP16, one shared conversion from original BF16; no quantization",
+    "prompt_tokens": 128,
+    "generated_tokens": 512,
+    "decode": "greedy; no EOS stop",
+    "prefix_cache": false,
+    "unique_weight_payload_bytes": 1192099840,
+    "converted_safetensors_sha256": "f104facf9e7d3005262284629d617664633a149a7706ecd360c09949c7048032",
+    "equivalent_fp16_gguf_sha256": "1f43d2bc7828ccc277cbc69d37643ad94a5180317335ebdf5d1599c6a8ee2ccc",
+    "raw_prompt_u32_le_sha256": "400c0895b599b796aa8bd6f9294bcf380b32a996e3963688733846ac045c6eef"
+  },
+  "blood_source": {
+    "release": "v1.2.0-beta.1",
+    "release_commit": "f347adaac13671165d9205989c5ccab7ef01c5eb",
+    "source_path": "research/qwen/qwen3-06b/serial-source/main.blood",
+    "source_git_blob": "e00f10a371f98dc16285978e60eb0302899a2383",
+    "source_sha256": "c310a2569e79e76cf5f7da1611351e64f37c3ec5c429eb29e3a099581c340310",
+    "package_git_blob": "23f5b9e7a66fe17d173a8fc3b2074abf63d29e5a",
+    "package_sha256": "83e43e7e4fd1d010f3e429bf8e5513ccdd19ddc7c8d083e98bdc8fdba762053d"
+  },
+  "notes": [
+    "Both source Git blob IDs match the release-tagged serial-source files; the benchmark native Linux executable was rebuilt locally, not shipped in the source release.",
+    "Blood Linux binary SHA-256: 324a3e9f9836ed49ea1987deea036de7913574485a89fd0630f7a60812d87a04.",
+    "The four-engine paired round used PyTorch 2.8 strict, Marrow 0.3.10 and llama.cpp v1.3.0 b13865. PyTorch 2.16.0 strict was separately paired against the same Blood binary. vLLM and llama.blood were separate same-host runs, not all-six randomized pairs.",
+    "Blood/PyTorch PP is decoder body; llama.cpp includes head; llama.blood PP is 127 tokens and its generation timing includes first token. vLLM TTFT is e2e from engine submission. Do not rank incompatible boundaries.",
+    "llama.blood v1.0.0 adaptation is sm120 architecture only; vLLM 0.36.0 optimized CUDA graph/FlashAttention2, VLLM_USE_FLASHINFER_SAMPLER=0, native greedy, 128 MiB KV capacity, max context 640, max seq 1. No default stochastic sampler benchmark.",
+    "Memory was measured in separate runs: Linux maximum RSS of child process (not total physical RAM); vLLM also reports sampled multi-process RSS sum separately (may double count shared pages). GPU Δ is sampled device-wide reported memory minus baseline on WDDM/WSL, not exact process VRAM. No speed conclusions from memory runs.",
+    "All compared 512-token outputs match the fixed reference in the recorded runs. Accuracy beyond this workload is not established by this check. Raw private logs are not bundled; SHA-256 references identify local summaries, and no personal data or model weights are published."
+  ],
+  "evidence": {
+    "four_engine_paired": {
+      "sha256": "1cefa7d4396c5f838d78009bb6dc239268bd32d59d65c9a392faf1bc4391705c",
+      "data": {
+        "results": [
+          {
+            "round": 1,
+            "metrics": {
+              "blood": {
+                "PP_body_ms": 6.754559,
+                "TTFT_ms": 7.643524,
+                "TG_tok_s": 245.94075553065557,
+                "P95_ms": 4.494019,
+                "P99_ms": 4.677375
+              },
+              "marrow": {
+                "TTFT_ms": 7.16,
+                "TG_tok_s": 255.76,
+                "weight_bytes": 1192230912,
+                "kv_bytes": 73400320
+              },
+              "llama": {
+                "PP_with_head_ms": 9.942627013,
+                "TTFT_ms": 10.135365009,
+                "TG_tok_s": 253.178941044,
+                "P95_ms": 4.059966981,
+                "P99_ms": 4.44016403
+              },
+              "torch": {
+                "PP_body_ms": 18.667924,
+                "TTFT_ms": 19.756845,
+                "TG_tok_s": 53.561554380210616,
+                "P95_ms": 21.792059,
+                "P99_ms": 25.295626
+              }
+            },
+            "ranks": {
+              "blood": 512,
+              "marrow": 512,
+              "llama": 512,
+              "torch": 512
+            },
+            "order": [
+              "blood",
+              "marrow",
+              "llama",
+              "torch"
+            ]
+          },
+          {
+            "round": 2,
+            "metrics": {
+              "marrow": {
+                "TTFT_ms": 6.91,
+                "TG_tok_s": 261.64,
+                "weight_bytes": 1192230912,
+                "kv_bytes": 73400320
+              },
+              "torch": {
+                "PP_body_ms": 16.752189,
+                "TTFT_ms": 17.840766,
+                "TG_tok_s": 54.59940677295779,
+                "P95_ms": 20.949315,
+                "P99_ms": 25.387364
+              },
+              "blood": {
+                "PP_body_ms": 6.355211,
+                "TTFT_ms": 7.208399,
+                "TG_tok_s": 249.7556337848743,
+                "P95_ms": 4.189302,
+                "P99_ms": 4.67162
+              },
+              "llama": {
+                "PP_with_head_ms": 11.804176986,
+                "TTFT_ms": 12.006051958,
+                "TG_tok_s": 252.350997071,
+                "P95_ms": 4.105383039,
+                "P99_ms": 4.446515024
+              }
+            },
+            "ranks": {
+              "marrow": 512,
+              "torch": 512,
+              "blood": 512,
+              "llama": 512
+            },
+            "order": [
+              "marrow",
+              "torch",
+              "blood",
+              "llama"
+            ]
+          },
+          {
+            "round": 3,
+            "metrics": {
+              "llama": {
+                "PP_with_head_ms": 9.947389007,
+                "TTFT_ms": 10.264581025,
+                "TG_tok_s": 249.148767026,
+                "P95_ms": 4.42710799,
+                "P99_ms": 4.604111016
+              },
+              "blood": {
+                "PP_body_ms": 6.38312,
+                "TTFT_ms": 7.229437,
+                "TG_tok_s": 243.93254619893628,
+                "P95_ms": 4.504694,
+                "P99_ms": 4.653547
+              },
+              "torch": {
+                "PP_body_ms": 18.32491,
+                "TTFT_ms": 19.429291,
+                "TG_tok_s": 55.510571509606066,
+                "P95_ms": 21.248137,
+                "P99_ms": 23.873735
+              },
+              "marrow": {
+                "TTFT_ms": 6.91,
+                "TG_tok_s": 261.11,
+                "weight_bytes": 1192230912,
+                "kv_bytes": 73400320
+              }
+            },
+            "ranks": {
+              "llama": 512,
+              "blood": 512,
+              "torch": 512,
+              "marrow": 512
+            },
+            "order": [
+              "llama",
+              "blood",
+              "torch",
+              "marrow"
+            ]
+          },
+          {
+            "round": 4,
+            "metrics": {
+              "torch": {
+                "PP_body_ms": 16.620133,
+                "TTFT_ms": 17.719625,
+                "TG_tok_s": 56.139685066348875,
+                "P95_ms": 20.514959,
+                "P99_ms": 23.955581
+              },
+              "llama": {
+                "PP_with_head_ms": 10.135340989,
+                "TTFT_ms": 10.386050999,
+                "TG_tok_s": 251.326772971,
+                "P95_ms": 4.164390028,
+                "P99_ms": 4.493839979
+              },
+              "marrow": {
+                "TTFT_ms": 7.35,
+                "TG_tok_s": 255.26,
+                "weight_bytes": 1192230912,
+                "kv_bytes": 73400320
+              },
+              "blood": {
+                "PP_body_ms": 6.409989,
+                "TTFT_ms": 7.328303,
+                "TG_tok_s": 246.85252964615185,
+                "P95_ms": 4.205187,
+                "P99_ms": 4.317173
+              }
+            },
+            "ranks": {
+              "torch": 512,
+              "llama": 512,
+              "marrow": 512,
+              "blood": 512
+            },
+            "order": [
+              "torch",
+              "llama",
+              "marrow",
+              "blood"
+            ]
+          }
+        ],
+        "summary": {
+          "blood": {
+            "PP_body_ms": 6.396554500000001,
+            "TTFT_ms": 7.2788699999999995,
+            "TG_tok_s": 246.39664258840372,
+            "P95_ms": 4.349603,
+            "P99_ms": 4.6625835
+          },
+          "marrow": {
+            "TTFT_ms": 7.035,
+            "TG_tok_s": 258.435,
+            "weight_bytes": 1192230912,
+            "kv_bytes": 73400320
+          },
+          "llama": {
+            "PP_with_head_ms": 10.041364997999999,
+            "TTFT_ms": 10.325316012,
+            "TG_tok_s": 251.838885021,
+            "P95_ms": 4.1348865335,
+            "P99_ms": 4.4701775015
+          },
+          "torch": {
+            "PP_body_ms": 17.538549500000002,
+            "TTFT_ms": 18.635028499999997,
+            "TG_tok_s": 55.05498914128193,
+            "P95_ms": 21.098726,
+            "P99_ms": 24.625603499999997
+          },
+          "rank_matches_total": {
+            "blood": 2048,
+            "marrow": 2048,
+            "llama": 2048,
+            "torch": 2048
+          }
+        }
+      }
+    },
+    "pytorch_216_separate_paired": {
+      "sha256": "05f02d4f65d9bf9843fdd6bcce244a32107a0fde6b3498da12302992876ab99b",
+      "data": {
+        "results": [
+          {
+            "round": 1,
+            "metrics": {
+              "blood": {
+                "PP_body_ms": 6.397294,
+                "TTFT_ms": 7.352443,
+                "TG_tok_s": 241.6449380578715,
+                "P95_ms": 4.636361,
+                "P99_ms": 4.788721
+              },
+              "torch": {
+                "PP_body_ms": 17.331854,
+                "TTFT_ms": 18.409085,
+                "TG_tok_s": 53.14275535075434,
+                "P95_ms": 21.320542,
+                "P99_ms": 23.381373
+              }
+            },
+            "ranks": {
+              "blood": 512,
+              "torch": 512
+            },
+            "order": [
+              "blood",
+              "torch"
+            ]
+          },
+          {
+            "round": 2,
+            "metrics": {
+              "torch": {
+                "PP_body_ms": 17.322843,
+                "TTFT_ms": 18.416549,
+                "TG_tok_s": 53.732935374904095,
+                "P95_ms": 21.025255,
+                "P99_ms": 22.652133
+              },
+              "blood": {
+                "PP_body_ms": 6.904793,
+                "TTFT_ms": 7.740214,
+                "TG_tok_s": 240.82322494694822,
+                "P95_ms": 4.63469,
+                "P99_ms": 4.97526
+              }
+            },
+            "ranks": {
+              "torch": 512,
+              "blood": 512
+            },
+            "order": [
+              "torch",
+              "blood"
+            ]
+          },
+          {
+            "round": 3,
+            "metrics": {
+              "blood": {
+                "PP_body_ms": 6.394162,
+                "TTFT_ms": 7.609935,
+                "TG_tok_s": 237.54824347403547,
+                "P95_ms": 4.728131,
+                "P99_ms": 5.055203
+              },
+              "torch": {
+                "PP_body_ms": 16.868779,
+                "TTFT_ms": 17.974764,
+                "TG_tok_s": 53.394095030503976,
+                "P95_ms": 21.780209,
+                "P99_ms": 26.039334
+              }
+            },
+            "ranks": {
+              "blood": 512,
+              "torch": 512
+            },
+            "order": [
+              "blood",
+              "torch"
+            ]
+          },
+          {
+            "round": 4,
+            "metrics": {
+              "torch": {
+                "PP_body_ms": 22.710569,
+                "TTFT_ms": 23.94913,
+                "TG_tok_s": 48.39040930405926,
+                "P95_ms": 25.124347,
+                "P99_ms": 28.321951
+              },
+              "blood": {
+                "PP_body_ms": 6.838016,
+                "TTFT_ms": 7.723079,
+                "TG_tok_s": 241.47727163985175,
+                "P95_ms": 4.646903,
+                "P99_ms": 4.989573
+              }
+            },
+            "ranks": {
+              "torch": 512,
+              "blood": 512
+            },
+            "order": [
+              "torch",
+              "blood"
+            ]
+          }
+        ],
+        "summary": {
+          "blood": {
+            "PP_body_ms": 6.617654999999999,
+            "TTFT_ms": 7.666507,
+            "TG_tok_s": 241.15024829339998,
+            "P95_ms": 4.6416319999999995,
+            "P99_ms": 4.982416499999999
+          },
+          "torch": {
+            "PP_body_ms": 17.3273485,
+            "TTFT_ms": 18.412817,
+            "TG_tok_s": 53.26842519062916,
+            "P95_ms": 21.5503755,
+            "P99_ms": 24.7103535
+          },
+          "rank_matches_total": {
+            "blood": 2048,
+            "torch": 2048
+          }
+        }
+      }
+    },
+    "memory_four_engines": {
+      "sha256": "8d4342b111ee5e5e24e28ef7f47cd7ec98e8fae5d7f729b02724721152244ccf",
+      "data": {
+        "blood": {
+          "global_gpu_baseline_MiB": 1543,
+          "global_gpu_peak_MiB": 2897,
+          "global_gpu_delta_peak_MiB": 1354,
+          "global_gpu_samples": 30,
+          "linux_process_maxrss_KiB": 187016,
+          "timings_not_comparison_diagnostic_only": {
+            "PP_body_ms": 6.509602,
+            "TTFT_ms": 7.486193,
+            "TG_tok_s": 246.6160694274099,
+            "P95_ms": 4.405912,
+            "P99_ms": 4.637317
+          },
+          "rank_matches": 512
+        },
+        "marrow": {
+          "global_gpu_baseline_MiB": 1472,
+          "global_gpu_peak_MiB": 3555,
+          "global_gpu_delta_peak_MiB": 2083,
+          "global_gpu_samples": 39,
+          "linux_process_maxrss_KiB": 1238856,
+          "timings_not_comparison_diagnostic_only": {
+            "TTFT_ms": 7.25,
+            "TG_tok_s": 253.69,
+            "weight_bytes": 1192230912,
+            "kv_bytes": 73400320
+          },
+          "rank_matches": 512
+        },
+        "llama": {
+          "global_gpu_baseline_MiB": 1517,
+          "global_gpu_peak_MiB": 2954,
+          "global_gpu_delta_peak_MiB": 1437,
+          "global_gpu_samples": 60,
+          "linux_process_maxrss_KiB": 1833156,
+          "timings_not_comparison_diagnostic_only": {
+            "PP_with_head_ms": 9.433332026,
+            "TTFT_ms": 9.642835975,
+            "TG_tok_s": 251.514713645,
+            "P95_ms": 4.309092999,
+            "P99_ms": 4.674543977
+          },
+          "rank_matches": 512
+        },
+        "torch": {
+          "global_gpu_baseline_MiB": 1472,
+          "global_gpu_peak_MiB": 3076,
+          "global_gpu_delta_peak_MiB": 1604,
+          "global_gpu_samples": 112,
+          "linux_process_maxrss_KiB": 1446884,
+          "timings_not_comparison_diagnostic_only": {
+            "PP_body_ms": 18.359687,
+            "TTFT_ms": 19.493887,
+            "TG_tok_s": 51.51629451090186,
+            "P95_ms": 22.683243,
+            "P99_ms": 25.303076
+          },
+          "rank_matches": 512
+        }
+      }
+    },
+    "vllm_performance": {
+      "sha256": "1108e8ae2f894c0762aa4a2bcab3548ed11feda0ed63a5a7c3fd5d1aea156f0b",
+      "data": {
+        "engine": "vLLM 0.36.0",
+        "model": "Qwen3-0.6B FP16",
+        "gpu": "RTX 5060 Ti",
+        "prompt_tokens": 128,
+        "generation_tokens": 512,
+        "rounds": [
+          {
+            "tag": "measured1",
+            "prompt_matches": 128,
+            "token_matches": 512,
+            "tokens": 512,
+            "TTFT_e2e_ms": 19.37522,
+            "TG_tok_s": 257.5279237225311,
+            "P95_ms": 4.497662,
+            "P99_ms": 4.662199
+          },
+          {
+            "tag": "measured2",
+            "prompt_matches": 128,
+            "token_matches": 512,
+            "tokens": 512,
+            "TTFT_e2e_ms": 13.100052,
+            "TG_tok_s": 258.23694244015644,
+            "P95_ms": 4.429738,
+            "P99_ms": 4.620368
+          },
+          {
+            "tag": "measured3",
+            "prompt_matches": 128,
+            "token_matches": 512,
+            "tokens": 512,
+            "TTFT_e2e_ms": 12.777874,
+            "TG_tok_s": 260.52033258007305,
+            "P95_ms": 4.3834,
+            "P99_ms": 4.684036
+          },
+          {
+            "tag": "measured4",
+            "prompt_matches": 128,
+            "token_matches": 512,
+            "tokens": 512,
+            "TTFT_e2e_ms": 13.980344,
+            "TG_tok_s": 258.26130103452607,
+            "P95_ms": 4.415158,
+            "P99_ms": 4.577118
+          }
+        ],
+        "medians": {
+          "TG_tok_s": 258.2491217373413,
+          "P95_ms": 4.422448,
+          "P99_ms": 4.6412835,
+          "TTFT_e2e_ms": 13.540198
+        },
+        "total_token_matches": 2048,
+        "config": "native greedy sampler VLLM_USE_FLASHINFER_SAMPLER=0, FlashAttention2, torch.compile, CUDA graph, max_model_len640, 128MiB KV, max_num_seqs1, no prefix cache",
+        "raw_log_sha256": "d934eaf007c9807ee9e02a1bcca507af30361fa0b500874662940af61edd3be1",
+        "host_peak_rss_mib": null,
+        "gpu_peak_mib": null,
+        "PP_body_ms": null
+      }
+    },
+    "vllm_memory": {
+      "sha256": "85fca9c61911e113eccf9855c3fc122bbf1b895e2a28b8363b2491b65291494e",
+      "data": {
+        "global_gpu_baseline_MiB": 1687,
+        "global_gpu_peak_MiB": 3497,
+        "global_gpu_delta_peak_MiB": 1810,
+        "global_gpu_samples": 1008,
+        "linux_process_maxrss_KiB": 3216032,
+        "process_tree_rss_sum_peak_KiB": 4702728,
+        "individual_sampled_peak_KiB": 3221168,
+        "rank_matches": 512,
+        "raw_log_sha256": "ac208aa8da3d28ee7278a73178b48ef1d627a70e572f54303ddc47ac0dd14905",
+        "timings_diagnostic_only": true,
+        "scope": "same model workload; whole GPU peak delta approximate; maxrss and sum of RSS distinct, shared pages can be double counted"
+      }
+    },
+    "llamablood_performance": {
+      "sha256": "00fc6914197271905b38748b983456b7b8f08a70573d347bd83e8171c378b3d6",
+      "data": {
+        "rows": [
+          {
+            "n": 512,
+            "matched": 512,
+            "pp127_ms": 9.52,
+            "decode_n_ms": 1942.795,
+            "tg_including_first_tok_s": 263.5378411000646
+          },
+          {
+            "n": 512,
+            "matched": 512,
+            "pp127_ms": 9.481,
+            "decode_n_ms": 1923.506,
+            "tg_including_first_tok_s": 266.18060978234536
+          },
+          {
+            "n": 512,
+            "matched": 512,
+            "pp127_ms": 9.433,
+            "decode_n_ms": 1957.49,
+            "tg_including_first_tok_s": 261.55944602526705
+          },
+          {
+            "n": 512,
+            "matched": 512,
+            "pp127_ms": 9.391,
+            "decode_n_ms": 1894.914,
+            "tg_including_first_tok_s": 270.19695880657383
+          }
+        ],
+        "summary": {
+          "pp127_ms": 9.457,
+          "decode_n_ms": 1933.1505000000002,
+          "tg_including_first_tok_s": 264.859225441205,
+          "matched": 2048
+        },
+        "smoke": {
+          "n": 8,
+          "matched": 8,
+          "pp127_ms": 9.527,
+          "decode_n_ms": 37.882,
+          "tg_including_first_tok_s": 211.18209175861887
+        }
+      }
+    },
+    "llamablood_memory": {
+      "sha256": "0639c3314af7c96882b1003600612bc94bb3863b076b68f7a43df8db6d317aa9",
+      "data": {
+        "global_gpu_baseline_MiB": 1687,
+        "global_gpu_peak_MiB": 3373,
+        "global_gpu_delta_peak_MiB": 1686,
+        "global_gpu_samples": 27,
+        "linux_process_maxrss_KiB": 1660472,
+        "rank_matches": 512,
+        "raw_log_sha256": "ac41204106ed3d6416a11642354e21db643cd3c0880976f4fbbe84bb69a577e7",
+        "timings_diagnostic_only": true
+      }
+    }
+  }
+}

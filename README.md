@@ -1,8 +1,10 @@
 # Blood LLM
 
-**Research preview — 1.2.0-beta.1 research prerelease. Noncommercial source-available.**
+**4.53× generation throughput vs strict PyTorch 2.16 and 87.1% lower host peak RSS in separate Qwen3-0.6B FP16 tests on RTX 5060 Ti.**
 
-Native transformer training and inference implemented in Blood. CPU and CUDA/PTX execution, exact checkpoints, original model weights and reproducible experiments. No dependency on Python/PyTorch for the native engine. This is experimental research, not a production-ready or general-purpose replacement.
+Blood-native CPU + CUDA transformer training and inference. Train and run locally, with reproducible checkpoints and original model weights. No Python/PyTorch runtime dependency for the native engine.
+
+**v1.2.0-beta.1 · Noncommercial source-available research beta.** Results are workload-specific; not production-ready. See [measurement details, versions, raw summary hashes and limitations](research/qwen/comparisons/2027-01-02-06b-six-engine.json).
 
 ## Quick start (Windows x64)
 
@@ -14,7 +16,22 @@ With the [documented Blood/Clang/SDK prerequisites](INSTALL.md) installed, start
 
 The tiny CPU smoke test needs no downloaded model or GPU. The portable installer verifies SHA-256, retains previous versions, and supports explicit rollback. See [installation and updates](INSTALL.md).
 
-## Recent real-model measurements
+## Latest Qwen3-0.6B comparison (2027-01-02)
+
+128 input + 512 greedy output, FP16, single request, same RTX 5060 Ti. Four-engine paired timings and separate rival runs; memory is a separate 512-token diagnostic. All 512 token outputs matched per recorded run. Higher generation throughput and lower memory are better.
+
+| Engine | Generation (tok/s) | Host Peak RSS (MiB) | GPU memory Δ (MiB, sampled) |
+|---|---:|---:|---:|
+| Blood LLM | 246.40 | **183** | **1354** |
+| llama.blood 1.0.0 (sm120 adaptation) | 264.86* | 1622 | 1686 |
+| Marrow 0.3.10 | 258.44 | 1210 | 2083 |
+| vLLM 0.36.0 (native greedy, optimized graph) | 258.25 | 3141 | 1810 |
+| llama.cpp 1.3.0 b13865 | 251.84 | 1790 | 1437 |
+| PyTorch 2.16.0 strict (separate paired runs) | 53.27 | 1413 | 1604 |
+
+*llama.blood counts the first token in its decode timing; treat its throughput as a provisional comparison. vLLM TTFT is end-to-end, unlike Blood's internal warm TTFT. GPU Δ is device-wide sampling, not exact per-process VRAM; vLLM multi-process RSS is separately documented. The exact headline pair is Blood 241.15 vs PyTorch 53.27 tok/s; RSS 187,016 vs 1,446,884 KiB in separate runs. Blood leads on measured memory but its serial generation is behind the optimized native rivals here. [Per-round results, provenance and full available metrics](research/qwen/comparisons/2027-01-02-06b-six-engine.json).
+
+## Earlier real-model measurements
 
 Same GPU and workload within each row. Performance is not comparable across model sizes.
 
@@ -25,7 +42,7 @@ Same GPU and workload within each row. Performance is not comparable across mode
 | Qwen2.5 3B BF16 | Generation, tok/s | 57.27 | 43.37 | Not measured |
 | Qwen2.5 3B BF16 | Warm TTFT, ms | 31.86 | 33.74 | Not measured |
 
-All 16 paired 3B tests favored Blood in the five recorded scoped speed metrics. The 1.5B result also shows a real gap to llama.cpp. Marrow 0.3.8 single-token 0.6B FP16 generation: 258.28 tok/s vs Blood 248.35; neither current nor universal ranking. Raw PP timing boundaries differ, so compare Warm TTFT for full first-rank latency. See [machine-readable results](BENCHMARKS.json) and [real-model evidence](research/qwen/BENCHMARK-EVIDENCE.md). New competitor versions and broader scale tests remain separate research.
+All 16 paired 3B tests favored Blood in the five recorded scoped speed metrics. The 1.5B result also shows a real gap to llama.cpp. Historical Marrow 0.3.8 single-token 0.6B FP16 generation: 258.28 tok/s vs Blood 248.35; neither current nor universal ranking. Raw PP timing boundaries differ, so compare Warm TTFT for full first-rank latency. See [machine-readable results](BENCHMARKS.json) and [real-model evidence](research/qwen/BENCHMARK-EVIDENCE.md). New competitor versions and broader scale tests remain separate research.
 
 ## For developers and assistants
 

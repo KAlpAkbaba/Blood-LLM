@@ -1,6 +1,9 @@
 # Blood LLM
 
-> Experimental native Blood transformer training and inference engine. Source-available for noncommercial research; not a production replacement for general-purpose LLM engines.
+> Blood-native CPU + CUDA transformer training and inference engine; v1.2.0-beta.1. Source-available for noncommercial research; not a production replacement for general-purpose LLM engines.
+
+## Latest local measurements
+- [Qwen3 0.6B six-engine comparison](research/qwen/comparisons/2027-01-02-06b-six-engine.json): matched original FP16 weights, separate timings and memory, complete available metrics and source provenance; 4.53× strict PyTorch token throughput, 87.1% lower host peak RSS in separate runs. Blood does not lead all engines in decode throughput.
 
 ## Start
 - [README](README.md): scope, verified results, and limitations.
